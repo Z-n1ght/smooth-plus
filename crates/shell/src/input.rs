@@ -1282,6 +1282,11 @@ impl App {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
         });
+        if let Some(surface) = self.screens[n].surface(slot) {
+            if let (What::Settings(page), Some(at)) = (&surface.what, surface.scroll_offset()) {
+                self.remember_settings_position(*page, at);
+            }
+        }
         if let Grab::Row(item, win) = self.grab {
             if win == h {
                 self.drag_row(n, item, x, y);

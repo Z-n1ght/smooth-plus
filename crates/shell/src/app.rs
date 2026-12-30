@@ -886,6 +886,12 @@ impl App {
             }
             Ev::Ending => {
                 self.screen_time();
+                if let Some(panel) = self.shown.panel.as_ref() {
+                    if let What::Settings(page) = &panel.what {
+                        let scroll = self.screen(panel.monitor).and_then(|s| s.surface(Slot::Sheet)).and_then(|s| s.scroll_offset()).unwrap_or(0.0);
+                        self.remember_settings_position(*page, scroll);
+                    }
+                }
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
@@ -896,7 +902,13 @@ impl App {
                         win::restore_focus(s.settings.hwnd);
                     }
                 } else {
-                    self.open(What::Settings(Page::General), None, None);
+                    let (page, scroll) = Self::last_settings_position();
+                    self.open(What::Settings(page), None, None);
+                    if let Some(panel) = self.shown.panel.as_ref() {
+                        if let Some(screen) = self.screens.iter_mut().find(|s| s.m.id == panel.monitor) {
+                            screen.resume_settings_scroll(scroll);
+                        }
+                    }
                 }
             }
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
@@ -1852,6 +1864,14 @@ impl App {
     pub fn panel(&self) -> Option<&What> {
         self.shown.panel.as_ref().map(|p| &p.what)
     }
+    pub(crate) fn remember_settings_position(&self, page: Page, scroll: f32) {
+        let _ = store::save(&file("settings-position.json"), &(format!("{page:?}"), scroll.max(0.0)));
+    }
+    fn last_settings_position() -> (Page, f32) {
+        let (name, scroll): (String, f32) = store::load(&file("settings-position.json"));
+        let page = Page::ALL.into_iter().find(|page| format!("{page:?}") == name).unwrap_or(Page::General);
+        (page, scroll.max(0.0))
+    }
     /// The screen to open something on when nobody said which.
     pub fn here(&self) -> isize {
         let (x, y) = util::cursor();
@@ -1868,6 +1888,10 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        let previous_settings_scroll = self.shown.panel.as_ref().and_then(|p| {
+            let What::Settings(page) = p.what else { return None };
+            Some((page, self.screen(p.monitor)?.surface(Slot::Sheet)?.scroll_offset()?))
+        });
         if what != What::Start && self.panel() == Some(&What::Start) {
             self.st.file_turn = jobs::cancel_files();
             self.cancel(Tick::Files);
@@ -1923,6 +1947,10 @@ impl App {
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        if let What::Settings(page) = &what {
+            let scroll = previous_settings_scroll.filter(|(previous, _)| previous == page).map_or(0.0, |(_, at)| at);
+            self.remember_settings_position(*page, scroll);
+        }
         // While Settings is open, Windows owns Alt+Tab so its independent window
         // can be revisited without replacing the current settings surface.
         keys::ALT_TAB.store(!self.run.trial && self.st.cfg.general.alt_tab && !matches!(what, What::Settings(_)), Relaxed);
@@ -2219,6 +2247,10 @@ impl App {
         self.close_menu();
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
+        if let What::Settings(page) = &p.what {
+            let scroll = self.screen(p.monitor).and_then(|s| s.surface(Slot::Sheet)).and_then(|s| s.scroll_offset()).unwrap_or(0.0);
+            self.remember_settings_position(*page, scroll);
+        }
         self.st.start_drag = None;
         keys::ALT_TAB.store(!self.run.trial && self.st.cfg.general.alt_tab, Relaxed);
         self.set_field(None);
@@ -2696,10 +2728,21 @@ impl App {
         let scale_changed = screens_changed && self.st.displays.iter().any(|m| was.context.screens.get(&m.key).and_then(|d| d.size) != now.context.screens.get(&m.key).and_then(|d| d.size));
         if scale_changed || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
+            let settings_scroll = open.as_ref().and_then(|p| matches!(p.what, What::Settings(_)).then(|| self.screen(p.monitor)?.surface(Slot::Sheet)?.scroll_offset()).flatten());
             self.start_over();
             // Stay in the settings while trying things out.
             if let Some(p) = open {
-                self.open(p.what, Some(p.monitor), None);
+                if let Some(at) = settings_scroll {
+                    if let Some(screen) = self.screens.iter_mut().find(|s| s.m.id == p.monitor) {
+                        screen.resume_settings_scroll(at);
+                    }
+                }
+                self.open(p.what.clone(), Some(p.monitor), None);
+                if let Some(at) = settings_scroll {
+                    if let What::Settings(page) = p.what {
+                        self.remember_settings_position(page, at);
+                    }
+                }
             }
         }
         let g = |c: &Config| {
