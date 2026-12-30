@@ -47,7 +47,10 @@ pub fn activate(note: &Note) -> bool {
         let dir = std::env::var_os("LOCALAPPDATA")?;
         let db = Db::open(&Path::new(&dir).join(r"Microsoft\Windows\Notifications\wpndatabase.db"))?;
         let row = db
-            .rows(c"SELECT n.Payload, h.PrimaryId, n.Tag FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Id = ?1 ORDER BY n.ArrivalTime DESC LIMIT 1", note.id as i64)?
+            .rows(
+                c"SELECT n.Payload, h.PrimaryId, n.Tag FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Id = ?1 ORDER BY n.ArrivalTime DESC LIMIT 1",
+                note.id as i64,
+            )?
             .pop()?;
         if row.get(1)? != &note.aumid {
             return None;

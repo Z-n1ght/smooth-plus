@@ -831,7 +831,13 @@ impl QuickCfg {
     }
     pub fn step(&mut self, t: QuickTile, back: bool) {
         let Some(i) = self.tiles.iter().position(|x| *x == t) else { return };
-        let to = if back { i.checked_sub(1) } else if i + 1 < self.tiles.len() { Some(i + 1) } else { None };
+        let to = if back {
+            i.checked_sub(1)
+        } else if i + 1 < self.tiles.len() {
+            Some(i + 1)
+        } else {
+            None
+        };
         if let Some(to) = to {
             self.tiles.swap(i, to);
         }

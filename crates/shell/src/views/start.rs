@@ -154,7 +154,9 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     // Give app browsing up to 80% of the monitor height instead of stopping after 2.4 rows.
     // Keep a short menu when there are few apps; the remainder stays scrollable.
     let all = listed(st);
-    let apps = if all.is_empty() { 0.0 } else if st.cfg.search.apps_as == smooth_core::config::AppsAs::List {
+    let apps = if all.is_empty() {
+        0.0
+    } else if st.cfg.search.apps_as == smooth_core::config::AppsAs::List {
         34.0 + all.len() as f32 * 42.0
     } else {
         34.0 + (all.len().div_ceil(COLS) as f32).max(2.4) * TILE
@@ -183,7 +185,13 @@ pub fn draw(ui: &mut Ui) {
     let list = 30.0
         + top.len().div_ceil(COLS).max(1) as f32 * TILE
         + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if all.is_empty() { 0.0 } else if st.cfg.search.apps_as == smooth_core::config::AppsAs::List { 34.0 + all.len() as f32 * 42.0 } else { 34.0 + all.len().div_ceil(COLS) as f32 * TILE };
+        + if all.is_empty() {
+            0.0
+        } else if st.cfg.search.apps_as == smooth_core::config::AppsAs::List {
+            34.0 + all.len() as f32 * 42.0
+        } else {
+            34.0 + all.len().div_ceil(COLS) as f32 * TILE
+        };
     ui.out.body = Some((a, list));
 
     let me = foot.cut_left(260.0);
@@ -504,17 +512,29 @@ mod tests {
     }
 
     #[test]
-    fn dragging_swaps_exactly_two_pins_across_rows() {
+    fn dragging_moves_one_pin_across_rows_without_changing_the_rest() {
         let original: Vec<_> = (0..14).map(|i| format!("app-{i}")).collect();
-        let mut pins = original.clone();
-        assert!(swap_pins(&mut pins, "app-0", "app-13"));
-        assert_eq!((&pins[0], &pins[13]), (&original[13], &original[0]));
-        assert_eq!(&pins[1..13], &original[1..13]);
+        let mut pins = smooth_core::start::StartPins::from_bar(&original);
+        let app0 = smooth_core::start::Tile::App("app-0".into());
+        assert!(pins.shift(None, &app0, 13));
+        let ids = |pins: &smooth_core::start::StartPins| {
+            pins.0
+                .iter()
+                .map(|p| match p {
+                    smooth_core::start::Pin::App(id) => id.clone(),
+                    _ => String::new(),
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut moved = original.clone();
+        let first = moved.remove(0);
+        moved.push(first);
+        assert_eq!(ids(&pins), moved);
         let saved = pins.clone();
-        assert!(!swap_pins(&mut pins, "app-0", "missing"));
-        assert!(!swap_pins(&mut pins, "app-0", "app-0"));
+        assert!(!pins.shift(None, &smooth_core::start::Tile::App("missing".into()), 1));
+        assert!(!pins.shift(None, &smooth_core::start::Tile::App("app-0".into()), 0));
         assert_eq!(pins, saved);
-        assert!(swap_pins(&mut pins, "app-0", "app-13"));
-        assert_eq!(pins, original);
+        assert!(pins.shift(None, &app0, -13));
+        assert_eq!(ids(&pins), original);
     }
 }

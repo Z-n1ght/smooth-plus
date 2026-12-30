@@ -277,7 +277,20 @@ pub(super) fn timer(ui: &mut Ui, r: Rect) {
     ui.button(focus, Some(g::FOCUS), &format!("{} {m}", tr("Focus")), Kind::Primary, Act::Focus);
     a.cut_right(8.0);
     for n in st.cfg.home.timers.into_iter().rev() {
-        ui.button(a.cut_right(if n > 99 { 69.0 } else if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} min"), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} min", tr("Timer"));
+        ui.button(
+            a.cut_right(if n > 99 {
+                69.0
+            } else if n > 9 {
+                62.0
+            } else {
+                55.0
+            }),
+            None,
+            &format!("{n} min"),
+            Kind::Normal,
+            Act::Timer(n * 60),
+        )
+        .label = format!("{} {n} min", tr("Timer"));
         a.cut_right(6.0);
     }
     ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;

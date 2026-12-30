@@ -293,17 +293,21 @@ pub fn start_pins() -> Option<Vec<Shortcut>> {
     use smooth_core::start::{exported, Exported};
     let json = start_layout()?;
     let pins = exported(&json)?;
-    Some(pins.into_iter().filter_map(|pin| match pin {
-        Exported::App(id) => item(&id).ok().map(|_| Shortcut { id, ..Default::default() }),
-        Exported::Link(file) => {
-            let path = file.replace("%USERPROFILE%", &std::env::var("USERPROFILE").unwrap_or_default());
-            let it: IShellItem2 = item(&path).ok()?.cast().ok()?;
-            let target = prop(&it, &PKEY_Link_TargetParsingPath);
-            let id = prop(&it, &PKEY_AppUserModel_ID);
-            let id = if id.is_empty() { target } else { id };
-            (!id.is_empty()).then_some(Shortcut { id, ..Default::default() })
-        }
-    }).collect())
+    Some(
+        pins.into_iter()
+            .filter_map(|pin| match pin {
+                Exported::App(id) => item(&id).ok().map(|_| Shortcut { id, ..Default::default() }),
+                Exported::Link(file) => {
+                    let path = file.replace("%USERPROFILE%", &std::env::var("USERPROFILE").unwrap_or_default());
+                    let it: IShellItem2 = item(&path).ok()?.cast().ok()?;
+                    let target = prop(&it, &PKEY_Link_TargetParsingPath);
+                    let id = prop(&it, &PKEY_AppUserModel_ID);
+                    let id = if id.is_empty() { target } else { id };
+                    (!id.is_empty()).then_some(Shortcut { id, ..Default::default() })
+                }
+            })
+            .collect(),
+    )
 }
 
 fn start_layout() -> Option<String> {
@@ -314,9 +318,15 @@ fn start_layout() -> Option<String> {
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Export-StartLayout -Path $env:SMOOTH_LAYOUT"])
         .env("SMOOTH_LAYOUT", &path)
         .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
-        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
     for _ in 0..200 {
-        if !matches!(child.try_wait(), Ok(None)) { break; }
+        if !matches!(child.try_wait(), Ok(None)) {
+            break;
+        }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     let _ = child.kill();

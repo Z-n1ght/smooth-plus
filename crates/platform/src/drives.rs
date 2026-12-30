@@ -3,8 +3,8 @@ use std::os::windows::process::CommandExt;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Storage::FileSystem::*;
-use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::*;
+use windows::Win32::System::IO::DeviceIoControl;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drive {

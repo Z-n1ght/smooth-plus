@@ -197,11 +197,7 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             None,
             i(QUESTION, tr("Hold and drag onto another app to make a folder"), Act::None),
         ],
-        Menu::StartFolder(id) => vec![
-            i(g::EDIT, tr("Rename folder"), Act::StartRename(*id)),
-            bad(g::BACK, tr("Ungroup folder"), Act::StartUngroup(*id)),
-            i(g::CLOSE, tr("Cancel"), Act::None),
-        ],
+        Menu::StartFolder(id) => vec![i(g::EDIT, tr("Rename folder"), Act::StartRename(*id)), bad(g::BACK, tr("Ungroup folder"), Act::StartUngroup(*id)), i(g::CLOSE, tr("Cancel"), Act::None)],
         Menu::WinX => {
             use smooth_platform::util::system;
             vec![
@@ -328,10 +324,7 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             rows.push(i(g::SETTINGS, tr("Network settings"), Act::Url("ms-settings:network".into())));
             rows
         }
-        Menu::ForgetWifi(ssid) => vec![
-            i(g::SETTINGS, tr("Network settings"), Act::Url("ms-settings:network-wifi".into())),
-            bad(g::DELETE, tr("Forget network"), Act::AskForget(Some(ssid.clone()))),
-        ],
+        Menu::ForgetWifi(ssid) => vec![i(g::SETTINGS, tr("Network settings"), Act::Url("ms-settings:network-wifi".into())), bad(g::DELETE, tr("Forget network"), Act::AskForget(Some(ssid.clone())))],
         Menu::Battery => vec![i(g::POWER, tr("Power"), Act::Open(What::Quick(Quick::Power))), i(g::SETTINGS, tr("Power settings"), Act::Url("ms-settings:powersleep".into()))],
         Menu::Clock => vec![
             i(g::CALENDAR, tr("Calendar and time"), Act::Open(What::Calendar)),

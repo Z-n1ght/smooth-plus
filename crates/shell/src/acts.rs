@@ -145,7 +145,7 @@ impl App {
                 let changed = if from != to {
                     // Dropping an app onto another makes a folder; onto a folder adds it there.
                     if matches!(p.tile(&from), Some(Tile::App(_))) && matches!(p.tile(&to), Some(Tile::App(_) | Tile::Folder(_))) {
-                        p.group(&Tile::App(from.clone()), &p.tile(&to).unwrap(), &tr("New folder"))
+                        p.group(&Tile::App(from.clone()), &p.tile(&to).unwrap(), tr("New folder"))
                     } else {
                         let a = p.tiles(None).and_then(|t| t.iter().position(|t| t == &p.tile(&from).unwrap_or(Tile::App(from.clone()))));
                         let b = p.tiles(None).and_then(|t| t.iter().position(|t| t == &p.tile(&to).unwrap_or(Tile::App(to.clone()))));

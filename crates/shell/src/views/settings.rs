@@ -424,28 +424,8 @@ fn order_rows(l: &mut List) {
 /// The keys whose settings are on a page.
 fn keys_of(p: Page) -> &'static [&'static str] {
     match p {
-        Page::General => &[
-            "general.language",
-            "general.size",
-            "general.clock",
-            "general.week_starts_monday",
-            "general.replace_taskbar",
-            "games.step_aside",
-            "context.presentation",
-        ],
-        Page::Look => &[
-            "look.theme",
-            "look.glass",
-            "look.surfaces",
-            "look.tint",
-            "look.accent",
-            "look.font",
-            "look.style",
-            "look.speed",
-            "look.panel_ms",
-            "look.marquee",
-            "look.album_colour",
-        ],
+        Page::General => &["general.language", "general.size", "general.clock", "general.week_starts_monday", "general.replace_taskbar", "games.step_aside", "context.presentation"],
+        Page::Look => &["look.theme", "look.glass", "look.surfaces", "look.tint", "look.accent", "look.font", "look.style", "look.speed", "look.panel_ms", "look.marquee", "look.album_colour"],
         Page::Bar => &[
             "bar.edge",
             "bar.alignment",
@@ -474,17 +454,36 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Widgets => &["bar.widgets"],
         Page::Context => &["context"],
         Page::SystemTray => &[
-            "tray.icon_size", "tray.icon_gap", "tray.rows", "tray.arrow_last", "tray.attention_seconds", "tray.max_pins", "tray.volume_step", "tray.corner",
-            "tray.date", "tray.second_zone", "tray.utc_offset", "tray.align_right", "tray.chevron", "tray.columns", "tray.language", "tray.touch_keyboard",
-            "tray.network", "tray.network_on_bar", "tray.volume", "tray.battery", "tray.battery_percent", "tray.privacy", "tray.clock", "tray.two_rows",
-            "tray.seconds", "tray.bell", "tray.show_desktop",
+            "tray.icon_size",
+            "tray.icon_gap",
+            "tray.rows",
+            "tray.arrow_last",
+            "tray.attention_seconds",
+            "tray.max_pins",
+            "tray.volume_step",
+            "tray.corner",
+            "tray.date",
+            "tray.second_zone",
+            "tray.utc_offset",
+            "tray.align_right",
+            "tray.chevron",
+            "tray.columns",
+            "tray.language",
+            "tray.touch_keyboard",
+            "tray.network",
+            "tray.network_on_bar",
+            "tray.volume",
+            "tray.battery",
+            "tray.battery_percent",
+            "tray.privacy",
+            "tray.clock",
+            "tray.two_rows",
+            "tray.seconds",
+            "tray.bell",
+            "tray.show_desktop",
         ],
-        Page::Home => &[
-            "home.media", "home.timer", "home.stash", "home.todo", "home.notifications", "home.calendar", "home.focus_minutes", "bar.home_tile",
-        ],
-        Page::Search => &[
-            "search.engine", "search.files", "search.recent", "search.all_apps", "search.start_sort", "search.settings",
-        ],
+        Page::Home => &["home.media", "home.timer", "home.stash", "home.todo", "home.notifications", "home.calendar", "home.focus_minutes", "bar.home_tile"],
+        Page::Search => &["search.engine", "search.files", "search.recent", "search.all_apps", "search.start_sort", "search.settings"],
         Page::Quick => &["quick.tiles"],
         Page::Alerts => &["alerts.do_not_disturb", "alerts.in_pill", "alerts.codes", "alerts.seconds", "alerts.agents", "alerts.shots", "alerts.downloads"],
         Page::Keys => &["general.win_key", "general.alt_tab", "general.media_keys", "general.clips_key"],
@@ -928,7 +927,11 @@ fn page_rows(l: &mut List, p: Page) {
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. Login codes are forgotten when Smooth Plus closes, unless you pin one."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             // Things can also be dragged there while copying is not remembered.
-            l.pick(tr("Forget copied things after"), tr("What you keep stays"), picks!(cfg.feeds.forget_days, feeds.forget_days; tr("Never") => 0, tr("1 day") => 1, tr("1 week") => 7, tr("1 month") => 30));
+            l.pick(
+                tr("Forget copied things after"),
+                tr("What you keep stays"),
+                picks!(cfg.feeds.forget_days, feeds.forget_days; tr("Never") => 0, tr("1 day") => 1, tr("1 week") => 7, tr("1 month") => 30),
+            );
             l.section(tr("What goes online"));
             if cfg!(feature = "msi") {
                 l.note(tr("Optional online features include weather, calendars, GitHub activity, web searches and custom usage limits."));

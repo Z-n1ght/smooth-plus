@@ -1,5 +1,21 @@
 # Changes
 
+## 1.0.72 - Smooth Plus by Zn1ght
+
+### English
+
+- Add folders to Start pins, with drag-to-group, rename and ungroup actions, plus an option to import the pins Windows exposes. Add a compact A–Z app list and a Win+X system tools menu.
+- Make Quick settings tiles configurable, with controls for airplane mode, hotspot, VPN, microphone mute and system dark mode; show removable drives with an eject action.
+- Add clipboard retention and protection, QR and OCR tools, more colour formats, media-volume controls, download notices and timer improvements.
+- Improve activation of Electron notifications and add Vietnamese and Polish translations for the new features.
+
+### Vietnamese
+
+- Thêm thư mục cho ứng dụng được ghim trong Start, hỗ trợ kéo để nhóm, đổi tên và bỏ nhóm; thêm lựa chọn nhập các ứng dụng Windows cung cấp. Bổ sung danh sách ứng dụng A–Z gọn và menu công cụ hệ thống Win+X.
+- Cho phép tùy chỉnh các ô Cài đặt nhanh, gồm chế độ máy bay, điểm phát sóng, VPN, tắt tiếng micrô và giao diện tối của hệ thống; hiển thị ổ đĩa tháo rời cùng nút đẩy ra.
+- Bổ sung thời hạn lưu và bảo vệ clipboard, công cụ QR và OCR, thêm định dạng màu, điều khiển âm lượng từng ứng dụng, thông báo tải xuống và cải tiến bộ hẹn giờ.
+- Cải thiện thao tác mở thông báo Electron và bổ sung bản dịch tiếng Việt, tiếng Ba Lan cho tính năng mới.
+
 ## 1.0.71 - Smooth Plus by Zn1ght
 
 ### English
