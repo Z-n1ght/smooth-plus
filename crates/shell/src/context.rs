@@ -63,7 +63,11 @@ impl State {
         self.display(id).and_then(|d| d.size).unwrap_or(self.cfg.general.size)
     }
     pub fn margin(&self, id: isize) -> f32 {
-        self.display(id).and_then(|d| d.margin).unwrap_or(self.cfg.bar.geometry.margin) as f32
+        if self.cfg.bar.geometry.touch_edges {
+            0.0
+        } else {
+            self.display(id).and_then(|d| d.margin).unwrap_or(self.cfg.bar.geometry.margin) as f32
+        }
     }
     pub fn gap(&self, id: isize) -> f32 {
         self.display(id).and_then(|d| d.gap).unwrap_or(self.cfg.bar.spacing) as f32

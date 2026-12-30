@@ -2,7 +2,7 @@
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
-use smooth_core::config::{Count, Island, Seat};
+use smooth_core::config::{Count, GpuShows, Island, Seat};
 use smooth_core::date::{span, Date, DAY};
 use smooth_core::i18n::{capital, plural, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
@@ -33,6 +33,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Gpu => (360.0, PAD * 2.0 + 30.0 + 92.0 + TOP as f32 * 38.0),
+            Island::Resources => (420.0, 250.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
@@ -82,6 +84,57 @@ pub fn draw(ui: &mut Ui, w: &What) {
             title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
             big(ui, &mut a, v, tr("in use"));
             top(ui, a, true);
+        }
+        Island::Resources => {
+            title(ui, &mut a, tr("Resources"), tr("Open a card for details"));
+            let cards = [
+                (tr("Processor"), format!("{:.0}%", st.stats.cpu * 100.0), g::CPU, Island::Cpu),
+                (tr("Memory"), if st.stats.mem_total > 0 { format!("{:.0}%", st.stats.mem_used as f64 * 100.0 / st.stats.mem_total as f64) } else { "—".into() }, g::MEMORY, Island::Memory),
+                (tr("Disk"), st.stats.disks.first().map(|d| format!("{:.0}%", (1.0 - d.free as f32 / d.total.max(1) as f32) * 100.0)).unwrap_or_else(|| "—".into()), g::DISK, Island::Disk),
+                (tr("Network"), format!("↓ {} · ↑ {}", speed(st.stats.down), speed(st.stats.up)), g::NETWORK, Island::Network),
+            ];
+            for pair in cards.chunks(2) {
+                let row = a.cut_top(54.0).columns(2, 10.0);
+                for ((label, value, glyph, target), r) in pair.iter().zip(row) {
+                    let r = r.inset(0.0, 3.0);
+                    ui.card(r);
+                    let mut q = r.inset(10.0, 0.0);
+                    ui.p.icon(*glyph, q.cut_left(18.0), 14.0, c.accent);
+                    q.cut_left(7.0);
+                    ui.text(label, rect(q.x, q.y + 4.0, q.w, 15.0), 11.0, 400, c.dim);
+                    ui.text(value, rect(q.x, q.y + 20.0, q.w, 16.0), 12.0, 600, c.text);
+                    ui.spot(r, label, 13.0, Act::Open(What::Widget(*target)));
+                }
+            }
+        }
+        Island::Gpu => {
+            let gpu = st.stats.gpus.iter().find(|g| g.name == st.cfg.bar.widgets.graphics_card).or_else(|| st.stats.gpus.first());
+            if let Some(gpu) = gpu {
+                let value = if st.cfg.bar.widgets.gpu == GpuShows::Memory { gpu.used as f32 / gpu.total.max(1) as f32 } else { gpu.load };
+                let label = match st.cfg.bar.widgets.gpu {
+                    GpuShows::Load => tr("GPU load"),
+                    GpuShows::Memory => tr("Graphics memory"),
+                    GpuShows::Temperature => tr("Temperature"),
+                };
+                title(ui, &mut a, &gpu.name, &format!("{} {label}", percent(value)));
+                big(ui, &mut a, value, label);
+                let detail = match st.cfg.bar.widgets.gpu {
+                    GpuShows::Load => format!("{} / {}", bytes(gpu.used), bytes(gpu.total)),
+                    GpuShows::Memory => format!("{} / {}", bytes(gpu.used), bytes(gpu.total)),
+                    GpuShows::Temperature => gpu.celsius.map_or_else(|| format!("{} {}", percent(gpu.load), tr("GPU load")), |t| format!("{t:.0}°C")),
+                };
+                ui.text(&detail, a.cut_top(24.0), 12.5, 500, c.dim);
+                a.cut_top(8.0);
+                ui.text(tr("Using the graphics card"), a.cut_top(24.0), 12.5, 600, c.dim);
+                for p in st.stats.gpu_top.iter().take(TOP) {
+                    let mut r = a.cut_top(34.0);
+                    ui.text(std::path::Path::new(&p.exe).file_stem().and_then(|s| s.to_str()).unwrap_or(&p.exe), r.cut_left(190.0), 12.0, 400, c.text);
+                    ui.right(&percent(p.gpu), r, 12.0, 500, c.dim);
+                }
+            } else {
+                title(ui, &mut a, tr("GPU"), tr("Not available"));
+                ui.center(tr("Windows has not reported a graphics card"), a, 12.5, 400, c.dim);
+            }
         }
         Island::Cpu => {
             title(ui, &mut a, tr("Processor"), "");
@@ -142,7 +195,10 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::Github => github(ui, a),
         Island::Timer => super::home::timer(ui, a),
         Island::Media if st.track.is_some() && !st.cfg.context.presentation => super::home::media(ui, a),
-        Island::Media => ui.center(tr("Nothing playing"), a, 13.0, 400, c.dim),
+        Island::Media => {
+            ui.center(tr("Nothing playing"), rect(a.x, a.y, a.w, 48.0), 13.0, 400, c.dim);
+            ui.button(rect(a.cx() - 90.0, a.y + 56.0, 180.0, 34.0), None, tr("Open Spotify"), Kind::Normal, Act::Url("https://open.spotify.com/".into()));
+        }
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");

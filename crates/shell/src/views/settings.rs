@@ -43,6 +43,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
+        Page::Diagnostics => (g::SPEED, tr("Diagnostics")),
     }
 }
 
@@ -289,6 +290,8 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Cpu => tr("Processor"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
+        Island::Gpu => tr("GPU"),
+        Island::Resources => tr("Resources"),
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
@@ -306,6 +309,8 @@ pub(super) fn tile(i: Island) -> (char, &'static str) {
         Island::Memory => (g::MEMORY, "RAM"),
         Island::Disk => (g::DISK, tr("Disk")),
         Island::Network => (g::NETWORK, island_name(i)),
+        Island::Gpu => (g::SPEED, island_name(i)),
+        Island::Resources => (g::SPEED, island_name(i)),
         Island::Ai => (g::BOLT, island_name(i)),
         Island::Github => (g::CODE, island_name(i)),
         Island::ScreenTime => (g::TIMER, island_name(i)),
@@ -487,10 +492,11 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Quick => &["quick.tiles"],
         Page::Alerts => &["alerts.do_not_disturb", "alerts.in_pill", "alerts.codes", "alerts.seconds", "alerts.agents", "alerts.shots", "alerts.downloads"],
         Page::Keys => &["general.win_key", "general.alt_tab", "general.media_keys", "general.clips_key"],
-        Page::Ai => &["ai.t3", "ai.codex", "ai.number", "ai.count", "ai.detail", "ai.warn"],
+        Page::Ai => &["ai.t3", "ai.codex", "ai.antigravity", "ai.number", "ai.count", "ai.detail", "ai.warn"],
         Page::Feeds => &["weather.units"],
         Page::Privacy => &["feeds.clipboard", "feeds.forget_days"],
         Page::About => &["general.updates"],
+        Page::Diagnostics => &[],
     }
 }
 /// What starts over with a page and what that is called. With About it is everything that is on a page.
@@ -778,6 +784,96 @@ fn page_rows(l: &mut List, p: Page) {
                 let on = cfg.quick.tiles.contains(&t);
                 l.switch(label, "", on, Act::Set(Rc::new(move |c| c.quick.toggle(t))));
             }
+            l.section(tr("Bluetooth devices"));
+            if st.net.devices.is_empty() {
+                l.note(tr("Pair a device in Windows to customize its name and icon."));
+            } else {
+                for device in &st.net.devices {
+                    let selected = st.editing_bluetooth.as_deref() == Some(device.id.as_str());
+                    l.button(
+                        device.name.as_str(),
+                        if device.connected { tr("Connected") } else { tr("Paired") },
+                        if selected { tr("Selected") } else { tr("Customize") },
+                        Act::BluetoothEdit(device.id.clone()),
+                    );
+                }
+                if let Some(id) = st.editing_bluetooth.as_deref() {
+                    let device = st.net.devices.iter().find(|d| d.id == id);
+                    let name = device.map_or_else(|| tr("Selected device").to_string(), |d| d.name.clone());
+                    let override_cfg = cfg.bluetooth.devices.get(id).cloned().unwrap_or_default();
+                    let placeholder = if override_cfg.label.is_empty() { name.as_str() } else { override_cfg.label.as_str() };
+                    l.field(&format!("{} · {}", tr("Custom name"), name), tr("Leave blank to use the Windows name"), Field::BluetoothLabel, placeholder);
+                    let icon = override_cfg.icon;
+                    l.pick(
+                        tr("Device icon"),
+                        "",
+                        &[
+                            (
+                                tr("Automatic"),
+                                icon == BluetoothIcon::Auto,
+                                Rc::new({
+                                    let id = id.to_owned();
+                                    move |c: &mut Config| c.bluetooth.devices.entry(id.clone()).or_default().icon = BluetoothIcon::Auto
+                                }) as Change,
+                            ),
+                            (
+                                tr("Mouse"),
+                                icon == BluetoothIcon::Mouse,
+                                Rc::new({
+                                    let id = id.to_owned();
+                                    move |c: &mut Config| c.bluetooth.devices.entry(id.clone()).or_default().icon = BluetoothIcon::Mouse
+                                }) as Change,
+                            ),
+                            (
+                                tr("Keyboard"),
+                                icon == BluetoothIcon::Keyboard,
+                                Rc::new({
+                                    let id = id.to_owned();
+                                    move |c: &mut Config| c.bluetooth.devices.entry(id.clone()).or_default().icon = BluetoothIcon::Keyboard
+                                }) as Change,
+                            ),
+                            (
+                                tr("Headphones"),
+                                icon == BluetoothIcon::Headphones,
+                                Rc::new({
+                                    let id = id.to_owned();
+                                    move |c: &mut Config| c.bluetooth.devices.entry(id.clone()).or_default().icon = BluetoothIcon::Headphones
+                                }) as Change,
+                            ),
+                            (
+                                tr("Speaker"),
+                                icon == BluetoothIcon::Speaker,
+                                Rc::new({
+                                    let id = id.to_owned();
+                                    move |c: &mut Config| c.bluetooth.devices.entry(id.clone()).or_default().icon = BluetoothIcon::Speaker
+                                }) as Change,
+                            ),
+                            (
+                                tr("Gamepad"),
+                                icon == BluetoothIcon::Gamepad,
+                                Rc::new({
+                                    let id = id.to_owned();
+                                    move |c: &mut Config| c.bluetooth.devices.entry(id.clone()).or_default().icon = BluetoothIcon::Gamepad
+                                }) as Change,
+                            ),
+                            (
+                                tr("Phone"),
+                                icon == BluetoothIcon::Phone,
+                                Rc::new({
+                                    let id = id.to_owned();
+                                    move |c: &mut Config| c.bluetooth.devices.entry(id.clone()).or_default().icon = BluetoothIcon::Phone
+                                }) as Change,
+                            ),
+                        ],
+                    );
+                    let id = id.to_owned();
+                    let pin = |on| {
+                        let id = id.clone();
+                        Rc::new(move |c: &mut Config| c.bluetooth.devices.entry(id.clone()).or_default().pinned = on) as Change
+                    };
+                    l.pick(tr("Pin device"), tr("Keep it at the top of the Bluetooth list"), &[(tr("Off"), !override_cfg.pinned, pin(false)), (tr("On"), override_cfg.pinned, pin(true))]);
+                }
+            }
         }
         Page::Alerts => {
             l.section(tr("Notifications"));
@@ -855,6 +951,20 @@ fn page_rows(l: &mut List, p: Page) {
                 l.button("Claude Code", tr("Reads your limits from its status line, never your account"), tr("Connect"), Act::ClaudeSetup);
             }
             l.toggle("Codex", tr("Reads what it writes down on this PC"), cfg.ai.codex, |c| c.ai.codex ^= true);
+            l.section("Antigravity");
+            l.switch(tr("Antigravity limits"), tr("Read model quotas with the installed agy CLI"), cfg.ai.antigravity, Act::Antigravity(!cfg.ai.antigravity));
+            if cfg.ai.antigravity {
+                let status = if st.antigravity_busy {
+                    tr("Checking Antigravity quotas")
+                } else if let Some(error) = st.antigravity_error.as_deref() {
+                    error
+                } else if st.antigravity_plan.is_some() {
+                    tr("Antigravity quotas updated")
+                } else {
+                    tr("Waiting for a quota check")
+                };
+                l.button("Antigravity", status, tr("Refresh"), Act::RefreshAntigravity);
+            }
             for (i, s) in cfg.ai.sources.iter().enumerate() {
                 let name = if s.starts_with("https://") { short_url(s) } else { smooth_platform::util::file_stem(s) };
                 let sub = match st.found.own.get(i) {
@@ -918,7 +1028,7 @@ fn page_rows(l: &mut List, p: Page) {
                     })),
                 );
             }
-            l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
+            l.field(tr("Add a calendar"), tr("Private .ics address or local .ics file path"), Field::Calendar, "https://… or C:\\calendar.ics");
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
         }
@@ -962,6 +1072,26 @@ fn page_rows(l: &mut List, p: Page) {
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
             l.button(tr("Uninstall"), tr("Remove Smooth Plus from this computer"), tr("Uninstall"), Act::UninstallSelf);
+        }
+        Page::Diagnostics => {
+            l.section(tr("Startup"));
+            l.note(if st.autostart { tr("Enabled") } else { tr("Disabled") });
+            l.button(tr("Startup settings"), "", tr("Open"), Act::Open(What::Settings(Page::General)));
+            l.section(tr("Taskbar reservation"));
+            let reserve = if cfg.bar.hide == Hide::Never && cfg.bar.reserve_space { tr("Reserved") } else { tr("Not reserved") };
+            l.note(reserve);
+            l.section(tr("Displays and DPI"));
+            if st.displays.is_empty() {
+                l.note(tr("No display information available"));
+            } else {
+                for display in &st.displays {
+                    l.note(&format!("{} · {} × {} · {}%", display.name, display.screen.w, display.screen.h, (display.screen.scale * 100.0).round() as u32));
+                }
+            }
+            l.section(tr("Resource sampling"));
+            let ram = if st.stats.mem_total > 0 { format!("{:.0}%", st.stats.mem_used as f64 * 100.0 / st.stats.mem_total as f64) } else { tr("Unavailable").to_string() };
+            l.note(&format!("CPU {:.0}% · RAM {ram}", st.stats.cpu * 100.0));
+            l.note(&format!("{} {}", tr("Sample interval"), cfg.bar.widgets.interval));
         }
     }
 }

@@ -31,6 +31,8 @@ choice!(StartSort { Recommended, Name, RecentlyUsed, RecentlyInstalled });
 choice!(AppsAs { Grid, List });
 choice!(QuickTile { Quiet, Focus, Theme, Screenshot, ColorPicker, NightLight, Cast, Accessibility, DarkMode, Airplane, Hotspot, Vpn, BatterySaver, Microphones, Project });
 choice!(BarShape { Islands, Joined, Divided });
+choice!(GpuShows { Load, Memory, Temperature });
+choice!(BluetoothIcon { Auto, Mouse, Keyboard, Headphones, Speaker, Gamepad, Phone, Bluetooth });
 choice!(Priority { Normal, Keep, Fold, Overflow });
 choice!(Vertical { Center, Top, Bottom });
 choice!(
@@ -150,6 +152,8 @@ pub enum Island {
     Cpu,
     Disk,
     Network,
+    Gpu,
+    Resources,
     Ai,
     Github,
     ScreenTime,
@@ -168,6 +172,8 @@ impl Island {
         Island::Cpu,
         Island::Disk,
         Island::Network,
+        Island::Gpu,
+        Island::Resources,
         Island::Ai,
         Island::Github,
         Island::ScreenTime,
@@ -207,6 +213,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub bluetooth: BluetoothCfg,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -226,6 +233,7 @@ impl Default for Config {
             games: Games::default(),
             feeds: Feeds::default(),
             ai: Ai::default(),
+            bluetooth: BluetoothCfg::default(),
         }
     }
 }
@@ -318,6 +326,10 @@ pub struct Bar {
 #[serde(default)]
 pub struct Geometry {
     pub shape: BarShape,
+    /// Remove the outside corner rounding from joined taskbar backgrounds.
+    pub square_corners: bool,
+    /// Put the taskbar directly against the edge of the screen.
+    pub touch_edges: bool,
     pub stretch: bool,
     pub wrap_widgets: bool,
     pub height: u8,
@@ -339,6 +351,8 @@ impl Default for Geometry {
     fn default() -> Self {
         Self {
             shape: BarShape::Divided,
+            square_corners: false,
+            touch_edges: false,
             stretch: false,
             wrap_widgets: false,
             height: 40,
@@ -389,6 +403,9 @@ pub struct Widgets {
     pub interval: u8,
     pub cpu: Gauge,
     pub memory: Gauge,
+    pub gpu: GpuShows,
+    /// Empty follows the busiest card.
+    pub graphics_card: String,
     pub cpu_threshold: u8,
     pub memory_threshold: u8,
     pub drive: String,
@@ -420,6 +437,8 @@ impl Default for Widgets {
             interval: 2,
             cpu: Gauge::Auto,
             memory: Gauge::Auto,
+            gpu: GpuShows::Load,
+            graphics_card: String::new(),
             cpu_threshold: 80,
             memory_threshold: 80,
             drive: String::new(),
@@ -898,6 +917,7 @@ pub struct Ai {
     /// Read what T3 Code knows.
     pub t3: bool,
     pub codex: bool,
+    pub antigravity: bool,
     /// Files and https addresses with numbers of one's own.
     pub sources: Vec<String>,
     pub number: Number,
@@ -906,6 +926,20 @@ pub struct Ai {
     pub warn: bool,
     /// By account. For the others see `usage::seats`.
     pub accounts: BTreeMap<String, Seat>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BluetoothCfg {
+    pub devices: BTreeMap<String, BluetoothOverride>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BluetoothOverride {
+    pub icon: BluetoothIcon,
+    pub label: String,
+    pub pinned: bool,
 }
 
 impl Default for General {
@@ -1036,7 +1070,7 @@ impl Default for Feeds {
 
 impl Default for Ai {
     fn default() -> Self {
-        Self { t3: true, codex: true, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
+        Self { t3: true, codex: true, antigravity: false, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
     }
 }
 impl Ai {
@@ -1102,6 +1136,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            bluetooth: section(&t, "bluetooth"),
         };
         c.repair();
         // 0.5.0 pinned the tray by default, overriding its (often first) saved position.
@@ -1388,6 +1423,8 @@ mod tests {
         c.bar.icons.insert("app".into(), "C:\\x.png".into());
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
+        c.ai.antigravity = true;
+        c.bluetooth.devices.insert("device-id".into(), BluetoothOverride { icon: BluetoothIcon::Headphones, label: "Desk audio".into(), pinned: true });
         assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
         c.bar.floating_panels = true;
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

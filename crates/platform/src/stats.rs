@@ -30,12 +30,15 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    pub gpus: Vec<crate::gpu::Gpu>,
+    pub gpu_top: Vec<Process>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
     pub cpu: f32,
     pub memory: u64,
+    pub gpu: f32,
 }
 
 #[derive(Default)]
@@ -87,7 +90,7 @@ impl Sampler {
         }
         let mut disks = disks();
         self.activity(&mut disks);
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
+        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up, ..Default::default() }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -131,7 +134,7 @@ impl Sampler {
                                 o.cpu += cpu;
                                 o.memory += c.PrivateUsage as u64;
                             }
-                            None => out.push(Process { exe, cpu, memory: c.PrivateUsage as u64 }),
+                            None => out.push(Process { exe, cpu, memory: c.PrivateUsage as u64, gpu: 0.0 }),
                         }
                     }
                 }

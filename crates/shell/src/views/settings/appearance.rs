@@ -110,11 +110,6 @@ fn glass(l: &mut List) {
     } else if actual != material {
         l.note(tr("Using wallpaper. Live needs Windows 11."));
     }
-    if actual != Glass::Solid {
-        l.adjust(tr("Background opacity"), tr("Slide left to see more behind the bar"), opacity.into(), Control::Opacity, "%");
-    } else if material == Glass::Solid {
-        l.note(tr("Solid colour uses 100% opacity."));
-    }
     if actual == Glass::Wallpaper {
         l.adjust(tr("Wallpaper blur"), "", f.blur.unwrap_or(9).into(), Control::Blur, "");
     }
@@ -170,6 +165,11 @@ fn glass(l: &mut List) {
     l.adjust(tr("Corner radius"), tr("Limited to half the height"), f.radius.unwrap_or(if panels { 28 } else { 22 }).into(), Control::Radius, " px");
     l.adjust(tr("Border opacity"), "", f.border_opacity.unwrap_or((pal.rim.a * 100.0).round() as u8).into(), Control::BorderOpacity, "%");
     l.adjust(tr("Shadow"), "", f.shadow.unwrap_or(if pal.dark { 100 } else { 55 }).into(), Control::Shadow, "%");
+    if actual != Glass::Solid {
+        l.adjust(tr("Transparency"), tr("At 100%, only dock icons remain visible"), (100 - opacity).into(), Control::Transparency, "%");
+    } else if material == Glass::Solid {
+        l.note(tr("Solid colour uses 100% opacity."));
+    }
     if matches!(scope, Scope::All | Scope::Taskbar) {
         l.adjust(tr("Dock vertical position"), tr("Distance from the Dock to the screen edge"), st.cfg.bar.geometry.margin.into(), Control::Margin, " px");
         l.adjust(tr("Dock icon size"), tr("Resize application icons on the Dock"), st.cfg.bar.icon_size.round() as i32, Control::DockIconSize, " px");
@@ -290,6 +290,25 @@ fn presets(l: &mut List) {
         l.ui.text(name(id), a.cut_top(33.0).offset(0.0, 4.0), 14.0, 600, l.ui.c.text);
         l.ui.text(&info, a.offset(0.0, -4.0), 11.8, 400, l.ui.c.dim);
     }
+    l.section(tr("Compare presets"));
+    let presets = BuiltIn::ALL.map(|id| id.make(&st.cfg));
+    let labels = [tr("Theme"), tr("Material"), tr("Taskbar size"), tr("Alignment"), tr("Home"), tr("Browser groups")];
+    let mut header = l.a.cut_top(38.0);
+    if !l.dry {
+        l.ui.text("", header.cut_left(132.0), 11.5, 600, l.ui.c.dim);
+        for (id, r) in BuiltIn::ALL.iter().zip(header.columns(BuiltIn::ALL.len(), 2.0)) {
+            l.ui.center(name(*id), r, 11.0, 600, l.ui.c.text);
+        }
+    }
+    for (row, label) in labels.into_iter().enumerate() {
+        let mut area = l.a.cut_top(31.0);
+        if !l.dry {
+            l.ui.text(label, area.cut_left(132.0).inset(4.0, 0.0), 11.5, 500, l.ui.c.dim);
+            for (preset, cell) in presets.iter().zip(area.columns(BuiltIn::ALL.len(), 2.0)) {
+                l.ui.center(compare_value(preset, row), cell, 10.7, 500, l.ui.c.text);
+            }
+        }
+    }
     l.section(tr("My presets"));
     if let Some(mut q) = l.row(tr("Save a copy"), "", 332.0) {
         let w = l.ui.p.measure(tr("Save"), 13.0, 600) + 30.0;
@@ -310,6 +329,44 @@ fn presets(l: &mut List) {
     }
     l.button(tr("Import preset"), tr("Preview colours and optional layout"), tr("Import"), Command::Import.into());
     l.button(tr("Export current preset"), tr("Colours and layout only"), tr("Export"), Command::Export.into());
+}
+
+fn compare_value(p: &Preset, row: usize) -> &'static str {
+    match row {
+        0 => match p.theme {
+            Theme::Dark => tr("Dark"),
+            Theme::Light => tr("Light"),
+            Theme::Auto => tr("Automatic"),
+        },
+        1 => match p.glass {
+            Glass::Live => tr("Live"),
+            Glass::Solid => tr("Solid"),
+            Glass::Wallpaper => tr("Wallpaper"),
+        },
+        2 => match p.size {
+            Size::Small => tr("Small"),
+            Size::Normal => tr("Normal"),
+            Size::Large => tr("Large"),
+            Size::Larger => tr("Larger"),
+        },
+        3 => match p.alignment {
+            Alignment::Left => tr("Left"),
+            Alignment::Center => tr("Center"),
+            Alignment::Right => tr("Right"),
+        },
+        4 => match p.home {
+            HomeMode::Hidden => tr("Hidden"),
+            HomeMode::Greeting => tr("Greeting"),
+            HomeMode::Activity => tr("Activity"),
+            HomeMode::Icon => tr("Icon"),
+        },
+        _ => match p.chrome {
+            GroupMode::Legacy => tr("Old"),
+            GroupMode::App => tr("App"),
+            GroupMode::Profile => tr("Profile"),
+            GroupMode::Window => tr("Window"),
+        },
+    }
 }
 
 fn description(p: &Preset) -> String {

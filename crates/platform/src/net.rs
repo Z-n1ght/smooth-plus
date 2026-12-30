@@ -23,6 +23,8 @@ pub struct Wifi {
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Bluetooth {
+    /// Stable Windows endpoint identity, used for per-device preferences.
+    pub id: String,
     pub name: String,
     pub connected: bool,
     pub battery: Option<u8>,
@@ -214,13 +216,13 @@ fn paired() -> Vec<Bluetooth> {
             .into_iter()
             .filter_map(|d| {
                 let on = d.Properties().ok()?.Lookup(CONNECTED).ok().and_then(|v| v.cast::<windows::Foundation::IReference<bool>>().ok()?.Value().ok()).unwrap_or(false);
-                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None })
+                Some(Bluetooth { id: d.Id().ok()?.to_string(), name: d.Name().ok()?.to_string(), connected: on, battery: None })
             })
             .collect())
     };
     let mut out = ask(BluetoothDevice::GetDeviceSelectorFromPairingState(true)).unwrap_or_default();
     for d in ask(BluetoothLEDevice::GetDeviceSelectorFromPairingState(true)).unwrap_or_default() {
-        match out.iter_mut().find(|o| o.name == d.name) {
+        match out.iter_mut().find(|o| o.id == d.id || o.name == d.name) {
             Some(o) => o.connected |= d.connected,
             None => out.push(d),
         }
@@ -344,6 +346,9 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             if scan {
                 if let Some(w) = Wlan::open() {
                     unsafe { WlanScan(w.handle, &w.interface, None, None, None) };
+                    // WlanScan starts an asynchronous scan. Give the driver time
+                    // to report the refreshed list before asking for it.
+                    std::thread::sleep(Duration::from_millis(900));
                     match w.list() {
                         Ok(l) => (net.networks, net.blocked) = (l, false),
                         Err(e) => net.blocked = e == ERROR_ACCESS_DENIED.0,

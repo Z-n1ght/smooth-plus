@@ -66,6 +66,7 @@ pub enum Msg {
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
+    Antigravity(Result<Plan, String>),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
@@ -221,18 +222,25 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
 }
 
 /// Measures the computer when asked: `Some(true)` also lists what takes the most memory, `Some(false)` processor.
-pub fn stats(link: &Link) -> Sender<(Option<bool>, String)> {
-    let (tx, rx) = channel::<(Option<bool>, String)>();
+pub fn stats(link: &Link) -> Sender<(Option<bool>, String, bool, String)> {
+    let (tx, rx) = channel::<(Option<bool>, String, bool, String)>();
     let link = link.clone();
     thread("stats", move || {
         let mut s = os::stats::Sampler::default();
+        let mut gpu = os::gpu::Cards::default();
         while let Ok(mut top) = rx.recv() {
             while let Ok(t) = rx.try_recv() {
                 top = t;
             }
-            let (top, adapter) = top;
+            let (top, adapter, graphics, graphics_card) = top;
             let index = if adapter.is_empty() { 0 } else { os::stats::adapters().into_iter().find(|a| a.1 == adapter).map_or(u32::MAX, |a| a.0) };
-            let now = s.sample_on(index);
+            let mut now = s.sample_on(index);
+            if graphics {
+                now.gpus = gpu.sample(true, &graphics_card);
+                now.gpu_top = gpu.top(6);
+            } else {
+                gpu.rest();
+            }
             link.send(Msg::Stats(now, top.map(|m| s.top(6, m))));
         }
     });
@@ -375,12 +383,16 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
         let mut all = vec![];
         for u in &urls {
             let copy = dir.join(format!("{:016x}.ics", hash(u)));
-            let text = match os::web::get(u) {
-                Ok(t) if t.contains("BEGIN:VCALENDAR") => {
-                    let _ = smooth_core::store::write_atomic(&copy, t.as_bytes());
-                    t
+            let text = if std::path::Path::new(u).is_file() {
+                std::fs::read_to_string(u).unwrap_or_default()
+            } else {
+                match os::web::get(u) {
+                    Ok(t) if t.contains("BEGIN:VCALENDAR") => {
+                        let _ = smooth_core::store::write_atomic(&copy, t.as_bytes());
+                        t
+                    }
+                    _ => std::fs::read_to_string(&copy).unwrap_or_default(),
                 }
-                _ => std::fs::read_to_string(&copy).unwrap_or_default(),
             };
             all.extend(ics::events(&text, today.add(-60), today.add(370), &to_local));
         }
@@ -470,6 +482,67 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         });
         link.send(Msg::Limits(all, found));
     });
+}
+
+/// Reads Antigravity's structured local CLI report off the UI thread.
+pub fn antigravity(link: &Link) {
+    let link = link.clone();
+    thread("antigravity", move || {
+        let mut candidates: Vec<_> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|p| p.join("agy.exe")).collect();
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            candidates.push(PathBuf::from(local).join(r"agy\bin\agy.exe"));
+        }
+        let result = (|| {
+            let exe = candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| "Antigravity CLI not found".to_string())?;
+            let version_text = String::from_utf8_lossy(&agy_output(&exe, &["--version"])?).into_owned();
+            let version = smooth_core::release::Version::parse(&version_text).ok_or_else(|| "Antigravity CLI version is not supported".to_string())?;
+            let args: &[&str] = if version >= smooth_core::release::Version(1, 5, 22) {
+                &["usage", "--json"]
+            } else if version >= smooth_core::release::Version(1, 4, 8) {
+                &["-p", "/usage", "--output-format", "json", "--print-timeout", "12s"]
+            } else {
+                return Err("Antigravity CLI is outdated".into());
+            };
+            let bytes = agy_output(&exe, args)?;
+            let report = serde_json::from_slice(&bytes).map_err(|_| "Invalid Antigravity response".to_string())?;
+            usage::antigravity(&report, os::util::now()).ok_or_else(|| "No Antigravity quota data".into())
+        })();
+        link.send(Msg::Antigravity(result));
+    });
+}
+fn agy_output(exe: &std::path::Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::io::Read;
+
+    let mut child = Command::new(exe)
+        .args(args)
+        .current_dir(data_dir())
+        .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let stdout = child.stdout.take().ok_or_else(|| "Could not read Antigravity output".to_string())?;
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout.take(256 * 1024).read_to_end(&mut bytes).map(|_| bytes)
+    });
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
+        if started.elapsed() >= Duration::from_secs(20) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Antigravity CLI timed out".into());
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    };
+    let bytes = reader.join().map_err(|_| "Could not read Antigravity output".to_string())?.map_err(|e| e.to_string())?;
+    if status.success() { Ok(bytes) } else { Err("Antigravity CLI command failed".into()) }
 }
 /// A page, asked for at most every five minutes.
 fn fetched(url: &str) -> String {

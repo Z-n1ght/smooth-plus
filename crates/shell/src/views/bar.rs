@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, Bar, Count, Detail, DiskShows, Gauge, HomeIdle, HomeMode, Indicator, Island, Rate, WidgetAction};
+use smooth_core::config::{Ai, Bar, Count, Detail, DiskShows, Gauge, GpuShows, HomeIdle, HomeMode, Indicator, Island, Rate, WidgetAction};
 use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr};
@@ -150,6 +150,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         if natural > room_len + 0.5 {
             let glyph = match i {
                 Island::Network => g::NETWORK,
+                Island::Gpu => g::SPEED,
                 Island::Memory => g::MEMORY,
                 Island::Cpu => g::CPU,
                 Island::Ai => g::BOLT,
@@ -175,6 +176,14 @@ fn detail(st: &State, i: Island) -> String {
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
+        Island::Gpu => st.stats.gpus.iter().find(|g| g.name == st.cfg.bar.widgets.graphics_card).or_else(|| st.stats.gpus.first()).map_or_else(
+            || tr("GPU").to_string(),
+            |g| match st.cfg.bar.widgets.gpu {
+                GpuShows::Load => format!("{} {}", percent(g.load), tr("GPU")),
+                GpuShows::Memory => format!("{} / {}", bytes(g.used), bytes(g.total)),
+                GpuShows::Temperature => g.celsius.map_or_else(|| format!("{} {}", percent(g.load), tr("GPU")), |t| format!("{t:.0}°C")),
+            },
+        ),
         Island::Disk => st.disk().map_or_else(
             || tr("Drive unavailable").into(),
             |d| match st.cfg.bar.disk {
@@ -243,6 +252,8 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
+        Island::Gpu => w("GPU"),
+        Island::Resources => w("Resources"),
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
@@ -334,6 +345,23 @@ fn gauge(f: &mut Flow, v: f32, glyph: char, color: Color) {
         ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, color, c.track);
         ui.p.icon(glyph, r, 10.0, c.dim);
     });
+}
+
+fn gpu(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let Some(g) = st.stats.gpus.iter().find(|g| g.name == st.cfg.bar.widgets.graphics_card).or_else(|| st.stats.gpus.first()) else {
+        f.icon(g::SPEED, 15.0, c.dim);
+        f.sized(tr("GPU"), "GPU", 12.5, 500, c.dim);
+        return;
+    };
+    let load = match st.cfg.bar.widgets.gpu {
+        GpuShows::Load => format!("{}%", (g.load * 100.0).round() as u32),
+        GpuShows::Memory => format!("{}%", (g.used as f64 * 100.0 / g.total.max(1) as f64).round() as u32),
+        GpuShows::Temperature => g.celsius.map_or_else(|| format!("{}%", (g.load * 100.0).round() as u32), |t| format!("{t:.0}°C")),
+    };
+    gauge(f, g.load, g::SPEED, c.accent);
+    f.gap(7.0);
+    f.sized(&load, "100%", 13.0, 600, c.text);
 }
 
 fn usage(f: &mut Flow, st: &State, cpu: bool) {
@@ -550,6 +578,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             Island::Cpu => g::CPU,
             Island::Disk => g::DISK,
             Island::Network => g::NETWORK,
+            Island::Gpu => g::SPEED,
             Island::Media => g::HEADPHONES,
             Island::Timer => g::TIMER,
             Island::Ai => g::BOLT,
@@ -565,6 +594,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     f.gap(10.0);
     match i {
         Island::Memory | Island::Cpu => usage(f, st, i == Island::Cpu),
+        Island::Gpu => gpu(f, st),
         Island::Media => player(f, st),
         Island::Timer => timer_tile(f, st),
         Island::Disk => storage(f, st),

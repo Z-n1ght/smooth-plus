@@ -910,6 +910,15 @@ impl Surface {
         self.rect = r;
         self.glass.move_to(self.shape(cx, r), spring)
     }
+    pub fn scroll_offset(&self) -> Option<f32> {
+        self.page.body.as_ref().map(|body| body.scroll)
+    }
+    pub fn resume_scroll(&mut self, cx: &Cx, at: f32) -> Result<()> {
+        if let Some(body) = &mut self.page.body {
+            body.resume(cx, &self.what, at)?;
+        }
+        Ok(())
+    }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx) -> Result<()> {
         self.glass.style(cx.styles.get(&self.what), &cx.st.palette(&self.what, cx.ctx.monitor))?;

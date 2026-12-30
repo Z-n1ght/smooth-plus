@@ -91,6 +91,7 @@ pub enum Control {
     Highlight,
     Saturation,
     Shadow,
+    Transparency,
     Reach,
     Offset,
     Height,
@@ -202,6 +203,7 @@ impl Control {
         let n = value.map(|x| x as u8);
         match self {
             Self::Opacity => f.opacity = n,
+            Self::Transparency => f.opacity = n.map(|v| 100 - v),
             Self::Blur => f.blur = n,
             Self::Radius => f.radius = n,
             Self::Border => f.border = n,
@@ -453,7 +455,9 @@ impl App {
                 if page == Page::Look {
                     let f = self.st.finish(self.st.editor.scope, monitor);
                     let material = self.st.material(&f);
-                    if label == "Wallpaper blur" && material != smooth_core::config::Glass::Wallpaper || label == "Background opacity" && material == smooth_core::config::Glass::Solid {
+                    if label == "Wallpaper blur" && material != smooth_core::config::Glass::Wallpaper
+                        || matches!(label, "Background opacity" | "Transparency") && material == smooth_core::config::Glass::Solid
+                    {
                         focus = "Material";
                     }
                 }

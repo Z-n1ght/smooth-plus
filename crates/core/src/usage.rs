@@ -249,6 +249,45 @@ pub fn own(json: &str, from: &str, seen: i64) -> Vec<Plan> {
     list.iter().filter_map(plan).collect()
 }
 
+/// Structured quotas from the optional Antigravity CLI. Remaining counts alone are
+/// not shown as percentages unless the matching total is available too.
+pub fn antigravity(report: &Value, seen: i64) -> Option<Plan> {
+    let command = report.get("command")?;
+    if command.get("name")?.as_str()? != "usage" {
+        return None;
+    }
+    let groups = command.pointer("/data/groups")?.as_array()?;
+    let mut windows = Vec::new();
+    for group in groups {
+        let Some(buckets) = group.get("buckets").and_then(Value::as_array) else { continue };
+        let name = match group.get("name").and_then(Value::as_str).map(str::trim) {
+            Some("Gemini Models") => "Gemini",
+            Some("Claude and GPT models") => "Claude & GPT",
+            Some(s) if !s.is_empty() => s,
+            _ => continue,
+        };
+        let first = windows.len();
+        for bucket in buckets {
+            let (period, length) = match bucket.get("window").and_then(Value::as_str) {
+                Some("5h") => ("5h", 5 * 3600),
+                Some("weekly") => ("7d", 7 * DAY),
+                Some("daily") => ("24h", DAY),
+                Some(s) if !s.is_empty() => (s, 0),
+                _ => continue,
+            };
+            let fraction = num(bucket, &["remaining_fraction"]).or_else(|| {
+                let total = num(bucket, &["total_count"]).filter(|n| n.is_finite() && *n > 0.0)?;
+                Some(num(bucket, &["remaining_count"])? / total)
+            });
+            let Some(left) = fraction.filter(|f| (0.0..=1.0).contains(f)) else { continue };
+            let resets_at = bucket.get("reset_time").and_then(moment).unwrap_or(0);
+            windows.push(Window { label: format!("{name} · {period}"), used: ((1.0 - left) * 100.0) as f32, resets_at, length });
+        }
+        windows[first..].sort_by_key(|window| window.length);
+    }
+    (!windows.is_empty()).then(|| Plan { id: "antigravity".into(), name: "Antigravity".into(), maker: "Antigravity".into(), windows, seen, spare: 0 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,6 +327,31 @@ mod tests {
         assert_eq!(own(r#"{"accounts":[{"name":"A","windows":[{"used":300}]}]}"#, "f", 0)[0].windows[0].used, 100.0);
         assert_eq!(own(T3, "f", 0)[0].id, "cursor_work");
         assert!(own("{", "f", 0).is_empty() && own("{}", "f", 0).is_empty());
+    }
+    #[test]
+    fn reads_antigravity_buckets_only_with_a_valid_remaining_fraction() {
+        let report = serde_json::json!({
+            "command": {
+                "name": "usage",
+                "data": {
+                    "groups": [{
+                        "name": "Gemini Models",
+                        "buckets": [
+                            {"window": "5h", "remaining_fraction": 0.72, "reset_time": 1200},
+                            {"window": "weekly", "remaining_count": 4, "total_count": 10}
+                        ]
+                    }]
+                }
+            }
+        });
+        let plan = antigravity(&report, 50).unwrap();
+        assert_eq!(plan.id, "antigravity");
+        assert_eq!(plan.windows.len(), 2);
+        assert_eq!((plan.windows[0].label.as_str(), plan.windows[0].resets_at), ("Gemini · 5h", 1200));
+        assert!((plan.windows[0].used - 28.0).abs() < 0.01);
+        assert_eq!(plan.windows[1].label, "Gemini · 7d");
+        assert!((plan.windows[1].used - 60.0).abs() < 0.01);
+        assert!(antigravity(&serde_json::json!({"command":{"name":"other","data":{"groups":[]}}}), 50).is_none());
     }
     #[test]
     fn knows_moments() {

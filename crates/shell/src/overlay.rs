@@ -143,6 +143,7 @@ pub struct Overlay {
     pub show: isize,
     pub input: isize,
     pub settings: crate::settings_window::SettingsWindow,
+    resume_settings_scroll: Option<f32>,
     gfx: Rc<Gfx>,
     _target: DesktopWindowTarget,
     /// The islands, and what opens above them.
@@ -214,6 +215,7 @@ impl Overlay {
             show,
             input,
             settings: crate::settings_window::SettingsWindow::new(c, input, (m.x, m.y))?,
+            resume_settings_scroll: None,
             gfx: gfx.clone(),
             _target: target,
             bars,
@@ -537,7 +539,12 @@ impl Overlay {
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
-                    let s = Surface::new(&cx, size, &p.what, r, anchor)?;
+                    let mut s = Surface::new(&cx, size, &p.what, r, anchor)?;
+                    if matches!(p.what, What::Settings(_)) {
+                        if let Some(at) = self.resume_settings_scroll.take() {
+                            s.resume_scroll(&cx, at)?;
+                        }
+                    }
                     if matches!(p.what, What::Settings(_)) {
                         self.settings.root.Children()?.InsertAtTop(&s.glass.root)?;
                     } else {
@@ -761,6 +768,9 @@ impl Overlay {
             Slot::Pop => self.pop.as_ref(),
             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
         }
+    }
+    pub fn resume_settings_scroll(&mut self, at: f32) {
+        self.resume_settings_scroll = Some(at);
     }
     /// Do something to a surface that may paint.
     pub fn with<R>(&mut self, st: &State, motion: Motion, s: Slot, f: impl FnOnce(&Cx, &mut Surface) -> R) -> Option<R> {

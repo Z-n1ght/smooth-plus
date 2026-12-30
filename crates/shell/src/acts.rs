@@ -5,7 +5,7 @@ use crate::overlay::{grows_from, panel_owner, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
-use smooth_core::config::{ClickAction, Island};
+use smooth_core::config::{BluetoothOverride, ClickAction, Island};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
@@ -115,6 +115,32 @@ impl App {
                     self.st.drafts.insert(field, TextBox::new(values.get(&id).map_or("", String::as_str)));
                 }
                 self.open(What::Settings(Page::Apps), Some(at.monitor), None);
+            }
+            Act::BluetoothEdit(id) => {
+                self.st.editing_bluetooth = Some(id.clone());
+                let label = self.st.cfg.bluetooth.devices.get(&id).map_or("", |v| v.label.as_str());
+                self.st.drafts.insert(Field::BluetoothLabel, TextBox::new(label));
+                self.dirty |= topic::VIEW;
+            }
+            Act::RefreshAntigravity => {
+                if self.st.cfg.ai.antigravity && !self.st.antigravity_busy {
+                    self.st.antigravity_busy = true;
+                    self.st.antigravity_error = None;
+                    jobs::antigravity(&self.link);
+                    self.dirty |= topic::LIMITS;
+                }
+            }
+            Act::Antigravity(on) => {
+                self.set(|c| c.ai.antigravity = on);
+                if on {
+                    self.after(Tick::Limits, 0);
+                } else {
+                    self.st.antigravity_busy = false;
+                    self.st.antigravity_plan = None;
+                    self.st.antigravity_error = None;
+                    self.st.accounts.retain(|p| p.id != "antigravity");
+                    self.dirty |= topic::LIMITS;
+                }
             }
             Act::LinkProfile(key) => {
                 self.close(false);
@@ -443,6 +469,10 @@ impl App {
             Act::Wifi(on) => {
                 self.st.net.wifi = Some(on);
                 let _ = self.to.net.send(net::Cmd::WifiPower(on));
+                self.dirty |= topic::NET;
+            }
+            Act::WifiScan => {
+                let _ = self.to.net.send(net::Cmd::Scan);
                 self.dirty |= topic::NET;
             }
             Act::Bluetooth(on) => {
@@ -883,17 +913,21 @@ impl App {
                 }
             }
             Field::Calendar => {
-                let url = text.replacen("webcal://", "https://", 1);
-                if url.starts_with("http://") {
+                let value = text.replacen("webcal://", "https://", 1);
+                let path = std::path::Path::new(&value);
+                let local = path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ics"));
+                if value.starts_with("http://") {
                     self.say(tr("Only addresses that start with https:// work"), "");
-                } else if url.starts_with("https://") {
+                } else if value.starts_with("https://") || local {
                     clear(self);
                     self.set_field(None);
                     self.set(|c| {
-                        if !c.feeds.calendars.contains(&url) {
-                            c.feeds.calendars.push(url)
+                        if !c.feeds.calendars.contains(&value) {
+                            c.feeds.calendars.push(value)
                         }
                     });
+                } else {
+                    self.say(tr("Enter an https calendar address or a local .ics file"), "");
                 }
             }
             Field::Limits => {
@@ -912,6 +946,20 @@ impl App {
                 } else if !from.is_empty() {
                     self.say(tr("There is no such file"), &from);
                 }
+            }
+            Field::BluetoothLabel => {
+                let Some(id) = self.st.editing_bluetooth.clone() else { return };
+                self.set(|c| {
+                    let remove = {
+                        let entry = c.bluetooth.devices.entry(id.clone()).or_default();
+                        entry.label = text.trim().chars().take(40).collect();
+                        entry == &BluetoothOverride::default()
+                    };
+                    if remove {
+                        c.bluetooth.devices.remove(&id);
+                    }
+                });
+                self.set_field(None);
             }
             Field::DisplayColor(_)
             | Field::Hex(_)
@@ -999,6 +1047,21 @@ impl App {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
                 self.set(|c| c.feeds.github = name)
+            }
+            Field::BluetoothLabel => {
+                if let Some(id) = self.st.editing_bluetooth.clone() {
+                    self.set(|c| {
+                        let remove = {
+                            let entry = c.bluetooth.devices.entry(id.clone()).or_default();
+                            entry.label = t.chars().take(40).collect();
+                            entry == &BluetoothOverride::default()
+                        };
+                        if remove {
+                            c.bluetooth.devices.remove(&id);
+                        }
+                    });
+                }
+                self.st.drafts.remove(&f);
             }
             _ => {}
         }

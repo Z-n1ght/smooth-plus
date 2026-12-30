@@ -108,6 +108,7 @@ impl Styles {
                 |v| v as f32 / 100.0,
             );
             s.shadow_opacity = f.shadow.map_or(if dark { 1.0 } else { 0.55 }, |v| v as f32 / 100.0);
+            s.surface_opacity = f.opacity.map_or(1.0, |v| v as f32 / 100.0);
             if let Some(offset) = f.offset {
                 s.shadow_offset = (offset as f32 * scale).round();
             }

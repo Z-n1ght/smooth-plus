@@ -20,6 +20,7 @@ fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
     use Page::*;
     for (p, name, keywords) in [
         (Look, "Background opacity", "độ mờ trong suốt transparency kính nền alpha przezroczystość"),
+        (Look, "Transparency", "độ trong suốt xuyên qua dock chỉ còn biểu tượng icon"),
         (Look, "Background colour", "màu nền color HEX tint"),
         (Look, "Wallpaper blur", "blur làm mờ kính live hình nền rozmycie"),
         (Look, "Material", "kính live wallpaper solid"),
@@ -73,6 +74,11 @@ fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
         (About, "Uninstall", "gỡ cài đặt xóa xoá remove uninstall odinstaluj"),
         (General, "What to call you", "tên hiển thị"),
         (General, "Step aside for games", "trò chơi game fullscreen"),
+        (Diagnostics, "Diagnostics", "diagnostics startup DPI display taskbar reserved resources sample status"),
+        (Widgets, "GPU display", "graphics card gpu load memory temperature"),
+        (Ai, "Antigravity limits", "antigravity agy quota limits ai"),
+        (Quick, "Bluetooth devices", "bluetooth device name icon customize"),
+        (Look, "Compare presets", "compare presets theme layout"),
     ] {
         add(p, name, keywords, None);
     }
@@ -82,6 +88,7 @@ fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
             Island::Network => "network tốc độ mạng upload download mbps",
             Island::Cpu => "cpu bộ xử lý đồ thị",
             Island::Memory => "ram bộ nhớ đồ thị",
+            Island::Gpu => "graphics gpu card load vram temperature nhiệt độ",
             Island::Ai => "codex claude ai reset hạn mức",
             _ => island_name(i),
         };
@@ -110,6 +117,7 @@ fn common_queries_reach_their_controls() {
     for (q, expected) in [
         ("độ mờ", "Background opacity"),
         ("trong suot", "Background opacity"),
+        ("xuyen qua dock", "Transparency"),
         ("mau nen", "Background colour"),
         ("Blur", "Wallpaper blur"),
         ("loi chao", "Show Home tile"),

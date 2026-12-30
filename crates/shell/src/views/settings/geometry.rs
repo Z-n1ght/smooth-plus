@@ -60,9 +60,11 @@ pub(super) fn rows(l: &mut List) {
     );
     if g.shape != BarShape::Islands {
         l.toggle(tr("Full-width background"), tr("Panels open above the joined bar"), g.stretch, |c| c.bar.geometry.stretch ^= true);
+        l.toggle(tr("Square corners"), "", g.square_corners, |c| c.bar.geometry.square_corners ^= true);
     }
     let active = format!("{}  ·  {} px", tr("Effective height"), bar.height());
     l.adjust(tr("Bar height"), &active, g.height.into(), Control::Height, " px");
+    l.toggle(tr("Touch screen edges"), tr("Remove the gap between the taskbar and the screen edge"), g.touch_edges, |c| c.bar.geometry.touch_edges ^= true);
     l.adjust(tr("Edge margin"), "", g.margin.into(), Control::Margin, " px");
     l.adjust(tr("App padding"), "", g.padding.into(), Control::Padding, " px");
     l.adjust(tr("Icon spacing"), "", g.icon_gap.into(), Control::IconGap, " px");

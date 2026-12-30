@@ -2,6 +2,7 @@
 use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::config::BluetoothIcon;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_platform::power::Mode;
@@ -355,7 +356,9 @@ fn wifi(ui: &mut Ui, mut a: Rect) {
     let on = st.net.wifi.unwrap_or(false);
     head(ui, &mut a, "Wi-Fi", st.net.wifi.map(|on| (on, Act::Wifi(!on))));
     let foot = a.cut_bottom(36.0);
-    ui.button(foot, None, tr("Network settings"), Kind::Normal, Act::Url("ms-settings:network-wifi".into()));
+    let buttons = foot.columns(2, 8.0);
+    ui.button(buttons[0], None, tr("Refresh"), Kind::Normal, Act::WifiScan);
+    ui.button(buttons[1], None, tr("Network settings"), Kind::Normal, Act::Url("ms-settings:network-wifi".into()));
     a.cut_bottom(10.0);
     if !on {
         ui.empty(a, g::WIFI[0], tr("Wi-Fi is off"), "");
@@ -517,14 +520,33 @@ pub fn body(ui: &mut Ui, q: Quick) {
             }
         }
         Quick::Bluetooth => {
-            for d in &st.net.devices {
+            let mut devices: Vec<_> = st.net.devices.iter().collect();
+            devices.sort_by_key(|d| !st.cfg.bluetooth.devices.get(&d.id).is_some_and(|v| v.pinned));
+            for d in devices {
+                let custom = st.cfg.bluetooth.devices.get(&d.id);
+                let label = custom.filter(|v| !v.label.is_empty()).map_or(d.name.as_str(), |v| v.label.as_str());
+                let glyph = custom.map_or(BluetoothIcon::Auto, |v| v.icon);
+                let glyph = match glyph {
+                    BluetoothIcon::Mouse => g::MOUSE,
+                    BluetoothIcon::Keyboard => g::KEYBOARD,
+                    BluetoothIcon::Headphones => g::HEADPHONES,
+                    BluetoothIcon::Speaker => g::SPEAKER,
+                    BluetoothIcon::Gamepad => g::GAMEPAD,
+                    BluetoothIcon::Phone => g::PHONE,
+                    BluetoothIcon::Bluetooth => g::BLUETOOTH,
+                    BluetoothIcon::Auto if d.name.to_lowercase().contains("head") || d.name.to_lowercase().contains("bud") => g::HEADPHONES,
+                    BluetoothIcon::Auto if d.name.to_lowercase().contains("keyboard") => g::KEYBOARD,
+                    BluetoothIcon::Auto if d.name.to_lowercase().contains("mouse") => g::MOUSE,
+                    BluetoothIcon::Auto if d.name.to_lowercase().contains("speaker") => g::SPEAKER,
+                    _ => g::BLUETOOTH,
+                };
                 let mut r = a.cut_top(48.0).inset(12.0, 2.0);
-                ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
+                ui.p.icon(glyph, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
                 r.cut_left(12.0);
                 if let Some(b) = d.battery {
                     ui.right(&format!("{b}%"), r.cut_right(44.0), 12.5, 600, c.dim);
                 }
-                ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
+                ui.text(label, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
                 ui.text(if d.connected { tr("Connected") } else { tr("Paired") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
             }
         }

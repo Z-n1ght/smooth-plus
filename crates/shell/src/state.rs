@@ -110,9 +110,10 @@ pub enum Page {
     Feeds,
     Privacy,
     About,
+    Diagnostics,
 }
 impl Page {
-    pub const ALL: [Page; 16] = [
+    pub const ALL: [Page; 17] = [
         Page::General,
         Page::Look,
         Page::Bar,
@@ -129,6 +130,7 @@ impl Page {
         Page::Feeds,
         Page::Privacy,
         Page::About,
+        Page::Diagnostics,
     ];
 }
 
@@ -157,6 +159,7 @@ pub enum Field {
     Calendar,
     /// A file or address with limits.
     Limits,
+    BluetoothLabel,
     Name,
     HomeText,
     Alias,
@@ -235,6 +238,9 @@ pub enum Act {
     HideApp(String),
     ChooseIcon(String),
     EditButton(String),
+    BluetoothEdit(String),
+    RefreshAntigravity,
+    Antigravity(bool),
     LinkProfile(String),
     ResetIcon(String),
     CloseApp(String),
@@ -283,6 +289,7 @@ pub enum Act {
     SearchPage(isize),
     Session(Session),
     Wifi(bool),
+    WifiScan,
     Bluetooth(bool),
     Connect(String, bool),
     Disconnect,
@@ -548,6 +555,10 @@ pub struct State {
     pub stash: Stash,
     pub screen: ScreenTime,
     pub accounts: Vec<Plan>,
+    pub editing_bluetooth: Option<String>,
+    pub antigravity_error: Option<String>,
+    pub antigravity_busy: bool,
+    pub antigravity_plan: Option<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
     pub update: Update,
@@ -674,6 +685,10 @@ impl State {
             stash: Default::default(),
             screen: Default::default(),
             accounts: vec![],
+            editing_bluetooth: None,
+            antigravity_error: None,
+            antigravity_busy: false,
+            antigravity_plan: None,
             found: Default::default(),
             github: vec![],
             update: Update::default(),
@@ -1067,16 +1082,16 @@ impl State {
     fn next_event(&self) -> Option<usize> {
         self.events.iter().position(|e| !e.all_day && e.start >= self.now - 300 && e.start <= self.now + 3600)
     }
-    /// Events of one day, own ones included, in order: start, end, title, place, index of an own event.
-    pub fn agenda(&self, day: Date) -> Vec<(i64, i64, String, String, Option<usize>)> {
+    /// Events of one day, own ones included, in order: start, end, title, place, URL, own-event index.
+    pub fn agenda(&self, day: Date) -> Vec<(i64, i64, String, String, String, Option<usize>)> {
         let (a, b) = (day.at(0), day.add(1).at(0));
         let mut v: Vec<_> = self
             .events
             .iter()
             .filter(|e| e.start < b && e.end.max(e.start + 1) > a)
-            .map(|e| (if e.all_day { a } else { e.start }, if e.all_day { b } else { e.end }, e.title.clone(), e.place.clone(), None))
+            .map(|e| (if e.all_day { a } else { e.start }, if e.all_day { b } else { e.end }, e.title.clone(), e.place.clone(), e.url.clone(), None))
             .collect();
-        v.extend(self.own.iter().enumerate().filter(|(_, e)| e.start >= a && e.start < b).map(|(i, e)| (e.start, e.start, e.title.clone(), String::new(), Some(i))));
+        v.extend(self.own.iter().enumerate().filter(|(_, e)| e.start >= a && e.start < b).map(|(i, e)| (e.start, e.start, e.title.clone(), String::new(), String::new(), Some(i))));
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
@@ -1138,7 +1153,7 @@ mod tests {
     fn a_holiday_lasts_all_day() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
         let d = Date::new(2026, 12, 24);
-        st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
+        st.events = vec![Event { title: "Holiday".into(), place: String::new(), url: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
         for day in [d, d.add(1)] {
             let v = st.agenda(day);
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));

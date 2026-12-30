@@ -5,6 +5,8 @@ use crate::date::{Date, DAY};
 pub struct Event {
     pub title: String,
     pub place: String,
+    /// Meeting or event link supplied by the calendar.
+    pub url: String,
     /// Local seconds.
     pub start: i64,
     pub end: i64,
@@ -15,6 +17,7 @@ pub struct Event {
 struct Raw<'a> {
     title: String,
     place: String,
+    url: String,
     /// By the clocks of its zone. The other times are local seconds.
     start: Option<(i64, bool, Option<&'a Zone>)>,
     end: Option<i64>,
@@ -191,6 +194,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
         match name.as_str() {
             "SUMMARY" => r.title = unescape(val),
             "LOCATION" => r.place = unescape(val),
+            "URL" if val.trim().starts_with("https://") || val.trim().starts_with("http://") => r.url = val.trim().to_string(),
             "DTSTART" => r.start = read(params, val),
             "DTEND" => r.end = local(params, val),
             "DURATION" => r.length = length(val),
@@ -215,7 +219,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
             let s = here(t, zone);
             let gone = r.skip.contains(&s) || r.recurrence_id.is_none() && moved.iter().any(|m| m.0 == r.uid && m.1 == s);
             if !gone && s < hi && (s + len > lo || s >= lo) {
-                out.push(Event { title: r.title.clone(), place: r.place.clone(), start: s, end: s + len, all_day });
+                out.push(Event { title: r.title.clone(), place: r.place.clone(), url: r.url.clone(), start: s, end: s + len, all_day });
             }
         };
         if r.rule.is_empty() || r.recurrence_id.is_some() {
@@ -343,6 +347,15 @@ mod tests {
     fn single_folded_and_utc() {
         let r = list("BEGIN:VEVENT\nSUMMARY:Design\\, rev\n iew\nDTSTART:20261224T130000Z\nDTEND:20261224T140000Z\nBEGIN:VALARM\nSUMMARY:no\nEND:VALARM\nEND:VEVENT", Date::new(2026, 12, 24), 1);
         assert_eq!(r, [("Design, review".to_string(), "2026-12-24 14:00".to_string())]);
+    }
+    #[test]
+    fn meeting_links_are_kept_but_non_web_schemes_are_not() {
+        let make = |url: &str| {
+            let text = format!("BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Call\nURL:{url}\nDTSTART:20261224T130000Z\nDTEND:20261224T140000Z\nEND:VEVENT\nEND:VCALENDAR");
+            events(&text, Date::new(2026, 12, 24), Date::new(2026, 12, 25), &|u| u).remove(0).url
+        };
+        assert_eq!(make("https://meet.example/room"), "https://meet.example/room");
+        assert_eq!(make("file:///private"), "");
     }
     /// The way Google writes it.
     const NEW_YORK: &str = "BEGIN:VTIMEZONE\nTZID:America/New_York\nBEGIN:DAYLIGHT\nTZOFFSETFROM:-0500\nTZOFFSETTO:-0400\nDTSTART:19700308T020000\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\nEND:DAYLIGHT\nBEGIN:STANDARD\nTZOFFSETFROM:-0400\nTZOFFSETTO:-0500\nDTSTART:19701101T020000\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\nEND:STANDARD\nEND:VTIMEZONE";

@@ -2,7 +2,8 @@
 use super::*;
 use smooth_core::appearance::Scope;
 
-pub(super) const TILES: &[Island] = &[Island::Network, Island::Disk, Island::Cpu, Island::Memory, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Media, Island::Timer];
+pub(super) const TILES: &[Island] =
+    &[Island::Network, Island::Disk, Island::Cpu, Island::Memory, Island::Gpu, Island::Resources, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Media, Island::Timer];
 
 pub(super) fn rows(l: &mut List) {
     let st = l.ui.st;
@@ -17,6 +18,8 @@ pub(super) fn rows(l: &mut List) {
         Island::Network => network(l),
         Island::Disk => disk(l),
         Island::Cpu | Island::Memory => usage(l, i == Island::Cpu),
+        Island::Resources => l.note(tr("Combined CPU, memory, disk and network overview")),
+        Island::Gpu => graphics(l),
         Island::Media => {
             l.toggle(tr("Album cover"), "", w.cover, |c| c.bar.widgets.cover ^= true);
             l.toggle(tr("Playback progress"), "", w.progress, |c| c.bar.widgets.progress ^= true);
@@ -37,8 +40,8 @@ pub(super) fn rows(l: &mut List) {
         Island::Wallpaper => l.button(tr("Wallpaper"), "", tr("Choose"), Act::Open(What::Widget(i))),
         _ => {}
     }
-    if matches!(i, Island::Cpu | Island::Memory | Island::Disk | Island::Network) {
-        l.adjust(tr("Sample interval"), tr("Shared by CPU, RAM, Disk and Network"), w.interval.into(), Control::Interval, " s");
+    if matches!(i, Island::Cpu | Island::Memory | Island::Disk | Island::Network | Island::Gpu) {
+        l.adjust(tr("Sample interval"), tr("Shared by CPU, RAM, GPU, Disk and Network"), w.interval.into(), Control::Interval, " s");
     }
     let click = w.actions.get(&i).copied().unwrap_or_default();
     let action = move |v| {
@@ -76,6 +79,37 @@ pub(super) fn rows(l: &mut List) {
                 l.ui.button(rect(r.x + n as f32 * width, r.y, width - 5.0, r.h), None, tile(dest).1, Kind::Normal, act);
             }
         }
+    }
+}
+
+fn graphics(l: &mut List) {
+    let st = l.ui.st;
+    let w = &st.cfg.bar.widgets;
+    let set = |mode| Rc::new(move |c: &mut Config| c.bar.widgets.gpu = mode) as Change;
+    l.pick(
+        tr("GPU display"),
+        "",
+        &[
+            (tr("GPU load"), w.gpu == GpuShows::Load, set(GpuShows::Load)),
+            (tr("Graphics memory"), w.gpu == GpuShows::Memory, set(GpuShows::Memory)),
+            (tr("Temperature"), w.gpu == GpuShows::Temperature, set(GpuShows::Temperature)),
+        ],
+    );
+    if w.gpu == GpuShows::Temperature {
+        l.note(tr("Shows GPU load when the driver does not report temperature."));
+    }
+    l.section(tr("Graphics card"));
+    let mut names: Vec<_> = st.stats.gpus.iter().map(|g| g.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    for name in std::iter::once("").chain(names.iter().copied()) {
+        let value = name.to_owned();
+        let label = if name.is_empty() { tr("Busiest GPU") } else { name };
+        let act = Act::Set(Rc::new(move |c| c.bar.widgets.graphics_card.clone_from(&value)));
+        l.button(label, "", if name == w.graphics_card { tr("Selected") } else { tr("Choose") }, act);
+    }
+    if !w.graphics_card.is_empty() && !names.contains(&w.graphics_card.as_str()) {
+        l.note(&format!("{} · {}", w.graphics_card, tr("Not available")));
     }
 }
 
