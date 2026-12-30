@@ -24,7 +24,7 @@ pub(super) fn chevron(f: &mut Flow, st: &State, ctx: Ctx) {
         let s = ui.spot(r.center(32.0, 32.0), title, 12.0, Act::Toggle(What::Overflow));
         s.tip = Some(title.into());
         s.detail = icons.overflow.len().to_string();
-        s.alt = Act::Open(What::Settings(Page::SystemTray));
+        s.alt = Act::Goto(Page::TrayAlerts, 0);
         s.drag = Some(super::system_tray::status_drag(StatusItem::Overflow));
         let draw = match st.edge(ctx.monitor) {
             Edge::Bottom => Drawn::Chevron(true),

@@ -525,7 +525,7 @@ impl App {
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Gpu | Island::Resources);
-        let stats = matches!(self.panel(), Some(What::Settings(Page::Widgets)))
+        let stats = matches!(self.panel(), Some(What::Settings(Page::AppsWidgets)))
             || widget.is_some_and(|i| measured(&i))
             || bar && self.screens.iter().any(|s| Island::ALL.iter().any(|i| measured(i) && self.st.shows_on(s.m.id, *i)));
         if stats && !self.waiting(Tick::Stats) {
@@ -628,7 +628,7 @@ impl App {
                     _ => None,
                 };
                 let graphics = self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Widget(Island::Gpu | Island::Resources)))
-                    || self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(Page::Widgets)) && self.st.editor.widget == Some(Island::Gpu))
+                    || self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(Page::AppsWidgets)) && self.st.editor.widget == Some(Island::Gpu))
                     || self.visible && !self.game && self.screens.iter().any(|s| self.st.shows_on(s.m.id, Island::Gpu));
                 let _ = self.to.stats.send((top, self.st.cfg.bar.widgets.adapter.clone(), graphics, self.st.cfg.bar.widgets.graphics_card.clone()));
             }
@@ -1347,7 +1347,7 @@ impl App {
                 self.quit();
             }
             Msg::Updated(Err(e)) => {
-                if !matches!(self.panel(), Some(What::Update) | Some(What::Settings(Page::About))) {
+                if !matches!(self.panel(), Some(What::Update) | Some(What::Settings(Page::System))) {
                     self.say(tr("That did not work"), &e);
                 }
                 self.st.update.stage = Stage::Failed(e);
@@ -1380,8 +1380,8 @@ impl App {
             Msg::PresetFile(result) => {
                 match result {
                     Ok(Some(p)) => {
-                        self.st.editor.tab = crate::editor::Tab::Presets;
-                        self.open(What::Settings(Page::Look), None, None);
+                        self.open(What::Settings(Page::Appearance), None, None);
+                        self.go_section(Page::Appearance, 4);
                         self.preview(&p, smooth_core::preset::Parts { appearance: true, layout: self.st.editor.parts.layout, groups: false });
                         self.st.editor.message = tr("Imported preset").into();
                     }
@@ -1899,7 +1899,7 @@ impl App {
     }
     fn last_settings_position() -> (Page, f32) {
         let (name, scroll): (String, f32) = store::load(&file("settings-position.json"));
-        let page = Page::ALL.into_iter().find(|page| format!("{page:?}") == name).unwrap_or(Page::General);
+        let page = Page::from_name(&name).unwrap_or(Page::Overview);
         (page, scroll.max(0.0))
     }
     /// The screen to open something on when nobody said which.
@@ -1974,9 +1974,21 @@ impl App {
             self.st.drafts.remove(&Field::FindSetting);
             self.st.editor.highlight = None;
         }
+        let previous_page = match self.panel() {
+            Some(What::Settings(page)) => Some(*page),
+            _ => None,
+        };
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        if let What::Settings(page) = &what {
+            if previous_page != Some(*page) {
+                self.st.editor.section = 0;
+                if *page == Page::Appearance {
+                    self.st.editor.tab = crate::editor::Tab::Basic;
+                }
+            }
+        }
         if let What::Settings(page) = &what {
             let scroll = previous_settings_scroll.filter(|(previous, _)| previous == page).map_or(0.0, |(_, at)| at);
             self.remember_settings_position(*page, scroll);
@@ -2234,7 +2246,7 @@ impl App {
                 self.later(Tick::Stats, 0);
             }
             What::Settings(page) => {
-                if *page == Page::Widgets {
+                if *page == Page::AppsWidgets {
                     self.st.adapters = os::stats::adapters();
                     self.later(Tick::Stats, 0);
                 }
@@ -2703,7 +2715,7 @@ impl App {
             return;
         }
         self.st.arranging = None;
-        let appearance = matches!(self.panel(), Some(What::Settings(Page::Look)));
+        let appearance = matches!(self.panel(), Some(What::Settings(Page::Appearance)));
         let previewing = self.st.editor.previewing();
         self.st.editor.record(&was, &now, appearance);
         if !previewing && self.st.editor.previewing() && self.st.scheduled.is_some() {

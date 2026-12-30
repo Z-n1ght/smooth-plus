@@ -94,44 +94,36 @@ pub enum Menu {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
-    General,
-    Look,
-    Bar,
-    Apps,
-    Widgets,
-    Context,
-    SystemTray,
-    Home,
-    Search,
-    Quick,
-    Alerts,
-    Keys,
-    Ai,
-    Feeds,
-    Privacy,
-    About,
-    Diagnostics,
+    Overview,
+    Appearance,
+    Taskbar,
+    Displays,
+    AppsWidgets,
+    HomeStart,
+    TrayAlerts,
+    Shortcuts,
+    DataAccounts,
+    System,
 }
 impl Page {
-    pub const ALL: [Page; 17] = [
-        Page::General,
-        Page::Look,
-        Page::Bar,
-        Page::Apps,
-        Page::Widgets,
-        Page::SystemTray,
-        Page::Context,
-        Page::Home,
-        Page::Search,
-        Page::Quick,
-        Page::Alerts,
-        Page::Keys,
-        Page::Ai,
-        Page::Feeds,
-        Page::Privacy,
-        Page::About,
-        Page::Diagnostics,
-    ];
+    pub const ALL: [Page; 10] =
+        [Page::Overview, Page::Appearance, Page::Taskbar, Page::Displays, Page::AppsWidgets, Page::HomeStart, Page::TrayAlerts, Page::Shortcuts, Page::DataAccounts, Page::System];
+    /// Old saved positions and command-line names still open the right page.
+    pub fn from_name(name: &str) -> Option<Page> {
+        match name.to_ascii_lowercase().as_str() {
+            "overview" => Some(Page::Overview),
+            "appearance" | "look" => Some(Page::Appearance),
+            "taskbar" | "bar" => Some(Page::Taskbar),
+            "displays" | "context" => Some(Page::Displays),
+            "appswidgets" | "apps" | "widgets" => Some(Page::AppsWidgets),
+            "homestart" | "home" | "search" => Some(Page::HomeStart),
+            "trayalerts" | "systemtray" | "quick" | "alerts" => Some(Page::TrayAlerts),
+            "shortcuts" | "keys" => Some(Page::Shortcuts),
+            "dataaccounts" | "ai" | "feeds" | "privacy" => Some(Page::DataAccounts),
+            "system" | "general" | "about" | "diagnostics" => Some(Page::System),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -205,6 +197,10 @@ pub enum Act {
     Design(crate::editor::Command),
     None,
     Open(What),
+    /// Open a settings page on one of its tabs.
+    Goto(Page, usize),
+    /// Switch to a tab of the page that is already open.
+    Section(usize),
     Toggle(What),
     Close,
     App(String),

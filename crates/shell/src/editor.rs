@@ -14,9 +14,20 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
-    Glass,
-    Presets,
+    Basic,
+    Advanced,
     Motion,
+    Rules,
+    Presets,
+}
+impl Tab {
+    pub const ALL: [Tab; 5] = [Tab::Basic, Tab::Advanced, Tab::Motion, Tab::Rules, Tab::Presets];
+    pub fn index(self) -> usize {
+        Tab::ALL.iter().position(|t| *t == self).unwrap_or(0)
+    }
+    pub fn from_index(i: usize) -> Tab {
+        Tab::ALL.get(i).copied().unwrap_or(Tab::Basic)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -83,6 +94,7 @@ impl Swatch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Control {
+    Opacity,
     Blur,
     Radius,
     Border,
@@ -201,6 +213,7 @@ impl Control {
         let d = smooth_core::config::Geometry::default();
         let n = value.map(|x| x as u8);
         match self {
+            Self::Opacity => f.opacity = n,
             Self::Transparency => f.opacity = n.map(|v| 100 - v),
             Self::Blur => f.blur = n,
             Self::Radius => f.radius = n,
@@ -259,7 +272,7 @@ pub enum Command {
     Widget(Island),
     Display(isize),
     TestPresentation,
-    Find(Page, &'static str, Option<Island>),
+    Find(Page, usize, &'static str, Option<Island>),
     Scope(Scope),
     Tab(Tab),
     Advanced,
@@ -307,6 +320,8 @@ pub struct Editor {
     pub highlight: Option<(Page, &'static str)>,
     pub scope: Scope,
     pub tab: Tab,
+    /// The active tab on every page except Appearance, which has its own `tab`.
+    pub section: usize,
     pub advanced: bool,
     pub parts: Parts,
     pub deadline: Option<Instant>,
@@ -421,6 +436,15 @@ impl App {
         }
         self.dirty |= topic::VIEW;
     }
+    pub fn go_section(&mut self, page: Page, section: usize) {
+        if page == Page::Appearance {
+            let tab = crate::editor::Tab::from_index(section);
+            self.st.editor.tab = tab;
+            self.st.editor.section = tab.index();
+        } else {
+            self.st.editor.section = section;
+        }
+    }
     pub fn design(&mut self, cmd: Command, monitor: isize) {
         use Command::*;
         if matches!(cmd, Cancel | Undo) {
@@ -435,22 +459,14 @@ impl App {
             self.st.editor.confirm_delete = None;
         }
         match cmd {
-            Find(page, label, widget) => {
+            Find(page, section, label, widget) => {
                 self.st.drafts.remove(&Field::FindSetting);
-                if page == Page::Look {
-                    self.st.editor.tab = match label {
-                        "Presets" => crate::editor::Tab::Presets,
-                        "Theme" | "Motion" | "Panel animation" | "Typeface" => crate::editor::Tab::Motion,
-                        _ => crate::editor::Tab::Glass,
-                    };
-                    self.st.editor.scope = smooth_core::appearance::Scope::Taskbar;
-                    self.st.editor.advanced = true;
-                }
                 if let Some(i) = widget {
                     self.st.editor.widget = Some(i);
                 }
                 let mut focus = label;
-                if page == Page::Look {
+                if page == Page::Appearance {
+                    self.st.editor.scope = smooth_core::appearance::Scope::Taskbar;
                     let f = self.st.finish(self.st.editor.scope, monitor);
                     let material = self.st.material(&f);
                     if label == "Wallpaper blur" && material != smooth_core::config::Glass::Wallpaper
@@ -460,6 +476,7 @@ impl App {
                     }
                 }
                 self.open(What::Settings(page), Some(monitor), None);
+                self.go_section(page, section);
                 self.st.editor.highlight = Some((page, focus));
                 self.reveal = true;
                 self.later(Tick::Found, 2200);
@@ -473,16 +490,17 @@ impl App {
             }
             Widget(i) => {
                 self.st.editor.widget = Some(i);
-                self.open(What::Settings(Page::Widgets), Some(monitor), None);
+                self.open(What::Settings(Page::AppsWidgets), Some(monitor), None);
+                self.go_section(Page::AppsWidgets, 1);
             }
             Tab(tab) => {
-                self.st.editor.tab = tab;
-                self.open(What::Settings(Page::Look), Some(monitor), None);
+                self.open(What::Settings(Page::Appearance), Some(monitor), None);
+                self.go_section(Page::Appearance, tab.index());
             }
             Scope(target) => {
                 self.st.editor.scope = target;
-                self.st.editor.tab = crate::editor::Tab::Glass;
-                self.open(What::Settings(Page::Look), Some(monitor), None);
+                self.open(What::Settings(Page::Appearance), Some(monitor), None);
+                self.go_section(Page::Appearance, 0);
             }
             Advanced => self.st.editor.advanced ^= true,
             Reset(scope) => self.set(|c| *c.look.surfaces.edit(scope) = Default::default()),

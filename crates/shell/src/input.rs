@@ -437,7 +437,7 @@ impl App {
         let s = self.screens[n].surface(Slot::Sheet)?;
         let (area, _) = s.page.out.body?;
         let (x, y) = (x - s.rect.x, y - s.rect.y);
-        if s.what != What::Settings(Page::Bar) || !area.contains(x, y) {
+        if s.what != What::Settings(Page::Taskbar) || !area.contains(x, y) {
             return None;
         }
         let mut target = None;

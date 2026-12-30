@@ -118,8 +118,10 @@ pub fn topics(w: &What) -> u32 {
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
-        What::Settings(Page::Widgets) => VIEW | EDIT | ICONS | STATS | LIMITS,
-        What::Settings(Page::SystemTray) => VIEW | EDIT | ICONS | TRAY | CLOCK | SECONDS,
+        What::Settings(Page::AppsWidgets) => VIEW | EDIT | ICONS | STATS | LIMITS,
+        What::Settings(Page::TrayAlerts) => VIEW | EDIT | ICONS | TRAY | CLOCK | SECONDS,
+        What::Settings(Page::DataAccounts) => VIEW | EDIT | ICONS | LIMITS | GITHUB | WEATHER,
+        What::Settings(Page::HomeStart) => VIEW | EDIT | ICONS | TIMER | CLOCK | UPDATE,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
     }
 }
@@ -173,10 +175,10 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Widget(I::Apps) => ("more".into(), st.draft(Field::FindApp).to_owned()),
         What::Settings(_) if settings::find::active(st) => ("settings".into(), "find".into()),
-        What::Settings(Page::Apps) => ("settings".into(), format!("apps{:?}", st.editing_button)),
-        What::Settings(Page::Widgets) => ("settings".into(), format!("widgets{:?}", st.editor.widget)),
-        What::Settings(Page::Look) => ("settings".into(), format!("look{:?}", st.editor.tab)),
-        What::Settings(p) => ("settings".into(), format!("{p:?}")),
+        What::Settings(Page::Appearance) => ("settings".into(), format!("look{:?}", st.editor.tab)),
+        What::Settings(Page::AppsWidgets) if settings::tab_index(st, Page::AppsWidgets) == 0 => ("settings".into(), format!("apps{:?}", st.editing_button)),
+        What::Settings(Page::AppsWidgets) => ("settings".into(), format!("widgets{:?}", st.editor.widget)),
+        What::Settings(p) => ("settings".into(), format!("{p:?}{}", settings::tab_index(st, *p))),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }
@@ -295,12 +297,15 @@ mod tests {
         assert_eq!(change(&home, &todo), Change::Content);
         st.month = true;
         assert_eq!(change(&todo, &key(&st, &What::Home)), Change::InPlace);
-        assert_eq!(change(&key(&st, &What::Settings(Page::General)), &key(&st, &What::Settings(Page::Look))), Change::Content);
+        assert_eq!(change(&key(&st, &What::Settings(Page::System)), &key(&st, &What::Settings(Page::Appearance))), Change::Content);
         let clips = key(&st, &What::Clips);
         st.sort = smooth_core::stash::Sort::Pictures;
         assert_eq!(change(&clips, &key(&st, &What::Clips)), Change::Content);
         assert_eq!(change(&key(&st, &What::Quick(Quick::Main)), &key(&st, &What::Quick(Quick::Wifi))), Change::Page);
         assert_eq!(change(&key(&st, &What::Welcome(0)), &key(&st, &What::Welcome(1))), Change::Page);
-        assert_eq!(change(&home, &key(&st, &What::Settings(Page::General))), Change::Page);
+        assert_eq!(change(&home, &key(&st, &What::Settings(Page::System))), Change::Page);
+        let taskbar = key(&st, &What::Settings(Page::Taskbar));
+        st.editor.section = 1;
+        assert_eq!(change(&taskbar, &key(&st, &What::Settings(Page::Taskbar))), Change::Content);
     }
 }

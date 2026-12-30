@@ -64,10 +64,13 @@ pub(super) fn rows(l: &mut List) {
     }
     let active = format!("{}  ·  {} px", tr("Effective height"), bar.height());
     l.adjust(tr("Bar height"), &active, g.height.into(), Control::Height, " px");
+    l.pixels(tr("App icon size"), bar.icon_size, Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX, Slide::IconSize);
     l.toggle(tr("Touch screen edges"), tr("Remove the gap between the taskbar and the screen edge"), g.touch_edges, |c| c.bar.geometry.touch_edges ^= true);
     l.adjust(tr("Edge margin"), "", g.margin.into(), Control::Margin, " px");
     l.adjust(tr("App padding"), "", g.padding.into(), Control::Padding, " px");
-    l.adjust(tr("Icon spacing"), "", g.icon_gap.into(), Control::IconGap, " px");
+    l.adjust(tr("App icon spacing"), "", g.icon_gap.into(), Control::IconGap, " px");
+    l.pixels(tr("Space between tiles"), bar.spacing as f32, Bar::SPACING_MIN as f32, Bar::SPACING_MAX as f32, Slide::Spacing);
+    l.toggle(tr("Compact widgets"), tr("Shorter CPU, RAM and disk readings"), bar.compact_widgets, |c| c.bar.compact_widgets ^= true);
     l.adjust(tr("Start size"), "", g.start_size.into(), Control::StartSize, " px");
     l.adjust(tr("Horizontal offset"), tr("Stops at the tray or screen edge"), g.offset.into(), Control::Shift, " px");
     l.adjust(tr("Maximum width"), tr("Keeps room for Start and system buttons"), g.width.into(), Control::Width, "%");
@@ -83,6 +86,15 @@ pub(super) fn rows(l: &mut List) {
                 (tr("Bottom"), g.vertical == Vertical::Bottom, vertical(Vertical::Bottom)),
             ],
         );
+    }
+    l.section(tr("Taskbar alignment"));
+    l.pick(tr("Alignment"), "", picks!(bar.alignment, bar.alignment; tr("Left") => Alignment::Left, tr("Center") => Alignment::Center, tr("Right") => Alignment::Right));
+    if bar.alignment == Alignment::Center {
+        let row = if l.ui.st.cfg.tray.align_right { tr("Main group") } else { tr("Whole row") };
+        l.pick(tr("Center on"), "", picks!(bar.center_apps, bar.center_apps; row => false, tr("Start + apps") => true));
+        if bar.center_apps {
+            l.button(tr("Start + apps position"), tr("Move the app group and keep the other tiles in order"), tr("Balance sides"), Act::BalanceApps);
+        }
     }
     l.section(tr("Anchor"));
     for i in [Island::Pill, Island::Apps, Island::Status] {

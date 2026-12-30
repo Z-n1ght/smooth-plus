@@ -140,7 +140,7 @@ pub fn run(args: &[String]) -> Result<()> {
 }
 
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
-    let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
+    let page = Page::from_name;
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
@@ -156,7 +156,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 return Some(vec![]);
             }
             if name == "settings-bar" {
-                What::Settings(Page::Bar)
+                st.editor.section = 1;
+                What::Settings(Page::Taskbar)
             } else {
                 What::Menu(Menu::Tile(Island::Disk))
             }
@@ -213,7 +214,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "about" => {
             st.update = new_version(true);
-            What::Settings(Page::About)
+            st.editor.section = 1;
+            What::Settings(Page::System)
         }
         "newer" => {
             st.update = new_version(true);
@@ -268,7 +270,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
-            Some(("settings", p)) => What::Settings(page(p)?),
+            Some(("settings", p)) => {
+                let page = page(p)?;
+                st.editor.section = match p {
+                    "widgets" | "context" | "about" | "feeds" | "search" | "quick" => 1,
+                    "privacy" | "alerts" | "diagnostics" => 2,
+                    _ => 0,
+                };
+                What::Settings(page)
+            }
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {

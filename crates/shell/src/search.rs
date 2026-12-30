@@ -268,9 +268,9 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
     }
     let commands = [
-        ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
-        ("Taskbar layout", g::APPS, Act::Open(What::Settings(Page::Bar))),
-        ("System tray", g::BELL, Act::Open(What::Settings(Page::SystemTray))),
+        ("Settings", g::SETTINGS, Act::Goto(Page::System, 0)),
+        ("Taskbar layout", g::APPS, Act::Goto(Page::Taskbar, 1)),
+        ("System tray", g::BELL, Act::Goto(Page::TrayAlerts, 0)),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
         ("Restart", g::RESTART, Act::Session(Session::Restart)),
@@ -291,8 +291,8 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         // The Windows settings page has the exact name "Taskbar". Match it here as well
         // so the layout of the bar people are actually using comes first.
         let aliases: &[&str] = match &act {
-            Act::Open(What::Settings(Page::Bar)) => &[tr("Taskbar"), tr("Taskbar alignment"), tr("Center entire taskbar"), "center taskbar", "căn giữa Taskbar", "canh giữa Taskbar", "bố cục Taskbar"],
-            Act::Open(What::Settings(Page::General)) => &[tr("Language"), "Tiếng Việt", "English", "Polski"],
+            Act::Goto(Page::Taskbar, 1) => &[tr("Taskbar"), tr("Taskbar alignment"), tr("Center entire taskbar"), "center taskbar", "căn giữa Taskbar", "canh giữa Taskbar", "bố cục Taskbar"],
+            Act::Goto(Page::System, 0) => &[tr("Language"), "Tiếng Việt", "English", "Polski"],
             _ => &[],
         };
         let score = [tr(name), name].into_iter().chain(aliases.iter().copied()).filter_map(|label| search::score(q, label)).max();
@@ -421,9 +421,9 @@ mod tests {
     fn taskbar_settings_and_vietnamese_timer_are_searchable() {
         let st = state();
         for q in ["taskbar", "căn giữa", "canh giua taskbar", "bo cuc taskbar", "center taskbar"] {
-            assert!(matches!(results(&st, q)[0].act, Act::Open(What::Settings(Page::Bar))), "{q}");
+            assert!(matches!(results(&st, q)[0].act, Act::Goto(Page::Taskbar, 1)), "{q}");
         }
-        assert!(matches!(results(&st, "tieng viet")[0].act, Act::Open(What::Settings(Page::General))));
+        assert!(matches!(results(&st, "tieng viet")[0].act, Act::Goto(Page::System, 0)));
         for q in ["hẹn giờ 10 phút", "hen gio 10 phut", "timer 10", "minutnik 10"] {
             assert!(results(&st, q).iter().any(|h| matches!(h.act, Act::Timer(600))), "{q}");
         }

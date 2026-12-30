@@ -1,20 +1,16 @@
 use super::*;
 use smooth_core::context::{Display, Schedule};
 
-pub(super) fn rows(l: &mut List) {
+/// Automatic appearance rules, shown on the Rules tab of Appearance.
+pub(super) fn rules(l: &mut List) {
     let st = l.ui.st;
-    let cfg = &st.cfg;
-    let r = &cfg.context;
-    l.toggle(tr("Presentation mode"), tr("Hide names, previews, alerts and codes"), r.presentation, |c| c.context.presentation ^= true);
-    if !r.presentation {
-        l.button(tr("Presentation mode"), "15 s", tr("Preview"), Command::TestPresentation.into());
-    }
+    let r = &st.cfg.context;
     l.section(tr("Automatic appearance"));
     l.toggle(tr("Pause rules"), "", r.paused, |c| c.context.paused ^= true);
     if !r.paused {
         if let Some(night) = st.scheduled {
             let key = if night { &r.dark } else { &r.light };
-            if cfg.presets.contains_key(key) {
+            if st.cfg.presets.contains_key(key) {
                 l.note(&format!("{} · {key}", tr("Active rule")));
             }
         }
@@ -44,7 +40,7 @@ pub(super) fn rows(l: &mut List) {
     }
     if r.schedule != Schedule::Manual {
         l.button(tr("My presets"), tr("Save a copy for day and night"), tr("Presets"), Command::Tab(crate::editor::Tab::Presets).into());
-        for key in std::iter::once("").chain(cfg.presets.keys().map(String::as_str)) {
+        for key in std::iter::once("").chain(st.cfg.presets.keys().map(String::as_str)) {
             let choose = |night| {
                 let key = key.to_owned();
                 Act::Set(Rc::new(move |c| {
@@ -64,48 +60,15 @@ pub(super) fn rows(l: &mut List) {
     }
     l.toggle(tr("Maximized window"), tr("Wait 350 ms before changing opacity"), r.maximized, |c| c.context.maximized ^= true);
     if r.maximized {
-        l.adjust(tr("Background opacity"), "", r.max_opacity.into(), Control::MaxOpacity, "%");
+        l.adjust(tr("Maximized window opacity"), "", r.max_opacity.into(), Control::MaxOpacity, "%");
     }
     l.toggle(tr("Wallpaper on battery"), "", r.battery_wallpaper, |c| c.context.battery_wallpaper ^= true);
     l.toggle(tr("Disable magnification on battery"), "", r.battery_calm, |c| c.context.battery_calm ^= true);
-    l.toggle(tr("Step aside for games"), "", cfg.games.step_aside, |c| c.games.step_aside ^= true);
-    screens(l);
-    l.section(tr("Shortcuts"));
-    l.note(tr("Ctrl + Alt + a number. 0 turns the shortcut off."));
-    if !st.missed_keys.is_empty() {
-        l.note(&format!("{} · {:?}", tr("Shortcut in use"), st.missed_keys));
-    }
-    for name in std::iter::once("").chain(cfg.presets.keys().map(String::as_str)) {
-        let current = if name.is_empty() { r.home_key } else { r.shortcuts.get(name).copied().unwrap_or_default() };
-        let Some(mut q) = l.row(if name.is_empty() { "Home" } else { name }, "", 365.0) else {
-            continue;
-        };
-        let choices: Vec<_> = (0..=9)
-            .map(|k| {
-                let key = name.to_owned();
-                let act = Act::Set(Rc::new(move |c| {
-                    let rule = &mut c.context;
-                    if rule.home_key == k {
-                        rule.home_key = 0;
-                    }
-                    rule.shortcuts.retain(|_, v| *v != k);
-                    if key.is_empty() {
-                        rule.home_key = k;
-                    } else {
-                        rule.shortcuts.insert(key.clone(), k);
-                    }
-                }));
-                (k.to_string(), current == k, act)
-            })
-            .collect();
-        l.ui.segments(q.cut_right(360.0).center(360.0, 32.0), &choices);
-    }
 }
 
-fn screens(l: &mut List) {
+/// Per-screen overrides. Global choices live on the Layout tab and on Taskbar.
+pub(super) fn screens(l: &mut List) {
     let st = l.ui.st;
-    l.section(tr("Screens"));
-    l.toggle(tr("On every screen"), "", st.cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
     let displays = &st.displays;
     let selected = st.editor.display.unwrap_or(l.ui.ctx.monitor);
     let Some(target) = displays.iter().find(|m| m.screen.id == selected).or_else(|| displays.first()) else {
@@ -141,7 +104,7 @@ fn screens(l: &mut List) {
     l.button(&target.name, &label, tr("Reset"), Act::Set(change(Rc::new(|d| *d = Default::default()))));
     let edge = |v| change(Rc::new(move |d| d.edge = v));
     l.pick(
-        tr("Place on the screen"),
+        tr("Screen position"),
         "",
         &[
             (tr("Auto"), cfg.edge.is_none(), edge(None)),
@@ -153,7 +116,7 @@ fn screens(l: &mut List) {
     );
     let size = |v| change(Rc::new(move |d| d.size = v));
     l.pick(
-        tr("Size"),
+        tr("Taskbar size on this screen"),
         "",
         &[
             (tr("Auto"), cfg.size.is_none(), size(None)),
@@ -165,7 +128,7 @@ fn screens(l: &mut List) {
     );
     let align = |v| change(Rc::new(move |d| d.alignment = v));
     l.pick(
-        tr("Taskbar alignment"),
+        tr("Taskbar alignment on this screen"),
         "",
         &[
             (tr("Auto"), cfg.alignment.is_none(), align(None)),
@@ -174,17 +137,17 @@ fn screens(l: &mut List) {
             (tr("Right"), cfg.alignment == Some(Alignment::Right), align(Some(Alignment::Right))),
         ],
     );
-    l.adjust(tr("Edge margin"), "", st.margin(id) as i32, Control::ScreenMargin(id), " px");
-    l.adjust(tr("Space between tiles"), "", st.gap(id) as i32, Control::ScreenGap(id), " px");
+    l.adjust(tr("Edge margin on this screen"), "", st.margin(id) as i32, Control::ScreenMargin(id), " px");
+    l.adjust(tr("Tile spacing on this screen"), "", st.gap(id) as i32, Control::ScreenGap(id), " px");
     let f = st.finish(smooth_core::appearance::Scope::Taskbar, id);
-    l.adjust(tr("Background opacity"), "", f.opacity.unwrap_or((st.cfg.look.tint * 100.0) as u8).into(), Control::ScreenOpacity(id), "%");
-    l.field(tr("Background colour"), tr("Clear HEX to inherit the Taskbar colour"), Field::DisplayColor(id), cfg.finish.color.as_deref().unwrap_or_else(|| tr("Auto")));
+    l.adjust(tr("Background opacity on this screen"), "", f.opacity.unwrap_or((st.cfg.look.tint * 100.0) as u8).into(), Control::ScreenOpacity(id), "%");
+    l.field(tr("Background colour on this screen"), tr("Clear HEX to inherit the Taskbar colour"), Field::DisplayColor(id), cfg.finish.color.as_deref().unwrap_or_else(|| tr("Auto")));
     if !st.editor.message.is_empty() {
         l.note(&st.editor.message);
     }
     let material = |v| change(Rc::new(move |d| d.finish.material = v));
     l.pick(
-        tr("Material"),
+        tr("Material on this screen"),
         "",
         &[
             (tr("Auto"), cfg.finish.material.is_none(), material(None)),
@@ -195,13 +158,13 @@ fn screens(l: &mut List) {
     );
     let apps = |v| change(Rc::new(move |d| d.local_apps = v));
     l.pick(
-        tr("Open apps"),
+        tr("Open apps on this screen"),
         "",
         &[(tr("Auto"), cfg.local_apps.is_none(), apps(None)), (tr("All"), cfg.local_apps == Some(false), apps(Some(false))), (tr("Only its own"), cfg.local_apps == Some(true), apps(Some(true)))],
     );
     let tray = |v| change(Rc::new(move |d| d.tray_right = v));
     l.pick(
-        tr("System tray"),
+        tr("System tray on this screen"),
         "",
         &[
             (tr("Auto"), cfg.tray_right.is_none(), tray(None)),

@@ -75,6 +75,21 @@ impl App {
                 let from = matches!(w, What::Windows(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
+            Act::Goto(page, section) => {
+                self.open(What::Settings(page), Some(at.monitor), None);
+                self.go_section(page, section);
+                self.st.drafts.remove(&Field::FindSetting);
+                self.st.editor.highlight = None;
+                self.dirty |= topic::VIEW;
+            }
+            Act::Section(section) => {
+                let Some(What::Settings(page)) = self.panel() else { return };
+                let page = *page;
+                self.set_field(None);
+                self.go_section(page, section);
+                self.st.editor.highlight = None;
+                self.dirty |= topic::VIEW;
+            }
             Act::Toggle(w) => {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
@@ -114,7 +129,8 @@ impl App {
                 for (field, values) in [(Field::Alias, &rules.aliases), (Field::BadgeColor, &rules.colors), (Field::FolderName, &rules.folders)] {
                     self.st.drafts.insert(field, TextBox::new(values.get(&id).map_or("", String::as_str)));
                 }
-                self.open(What::Settings(Page::Apps), Some(at.monitor), None);
+                self.open(What::Settings(Page::AppsWidgets), Some(at.monitor), None);
+                self.go_section(Page::AppsWidgets, 0);
             }
             Act::BluetoothEdit(id) => {
                 self.st.editing_bluetooth = Some(id.clone());
@@ -625,7 +641,7 @@ impl App {
                     self.set_field(None);
                 }
                 self.set(|c| f(c));
-                if matches!(self.panel(), Some(What::Settings(Page::Look))) {
+                if matches!(self.panel(), Some(What::Settings(Page::Appearance))) {
                     self.st.color_fields();
                 }
             }

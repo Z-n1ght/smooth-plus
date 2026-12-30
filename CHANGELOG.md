@@ -1,5 +1,19 @@
 # Changes
 
+## 1.0.76 - Smooth Plus by Zn1ght
+
+### English
+
+- Reorganize Settings into ten clear sections with grouped tabs, a useful overview, direct links and searchable settings.
+- Remove duplicate controls and keep resets scoped to the settings managed by each page.
+- Preserve the existing configuration format and keep older Settings links working.
+
+### Vietnamese
+
+- Sắp xếp lại Cài đặt thành mười mục rõ ràng, có tab theo nhóm, trang tổng quan, liên kết nhanh và tìm kiếm cài đặt.
+- Loại bỏ điều khiển trùng lặp và giới hạn đặt lại trong phạm vi cài đặt của từng trang.
+- Giữ nguyên định dạng cấu hình hiện tại và tiếp tục hỗ trợ các liên kết Cài đặt cũ.
+
 ## 1.0.75 - Smooth Plus by Zn1ght
 
 ### English

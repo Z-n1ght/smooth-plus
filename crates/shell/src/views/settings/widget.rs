@@ -29,14 +29,11 @@ pub(super) fn rows(l: &mut List) {
         }
         Island::Timer => l.toggle(tr("Keep timer when idle"), "", w.keep_timer, |c| c.bar.widgets.keep_timer ^= true),
         Island::Ai => {
-            l.button(tr("AI limits"), tr("Accounts, numbers and colours"), tr("Configure"), Act::Open(What::Settings(Page::Ai)));
-            if st.cfg.ai.detail != Detail::Rings {
-                l.toggle(tr("Time until reset"), "", w.reset_time, |c| c.bar.widgets.reset_time ^= true);
-            }
-            l.toggle(tr("Hide without data"), "", w.hide_ai, |c| c.bar.widgets.hide_ai ^= true);
+            l.button(tr("AI limits"), tr("Accounts, numbers and colours"), tr("Configure"), Act::Goto(Page::DataAccounts, 0));
+            l.note(tr("AI display options and notifications are in Accounts & data."));
         }
-        Island::Github => l.button("GitHub", "", tr("Configure"), Act::Open(What::Settings(Page::Feeds))),
-        Island::ScreenTime => l.button(tr("Screen time"), "", tr("Privacy"), Act::Open(What::Settings(Page::Privacy))),
+        Island::Github => l.button("GitHub", "", tr("Configure"), Act::Goto(Page::DataAccounts, 1)),
+        Island::ScreenTime => l.button(tr("Screen time"), "", tr("Privacy"), Act::Goto(Page::DataAccounts, 2)),
         Island::Wallpaper => l.button(tr("Wallpaper"), "", tr("Choose"), Act::Open(What::Widget(i))),
         _ => {}
     }

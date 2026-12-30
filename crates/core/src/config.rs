@@ -1268,15 +1268,36 @@ impl Config {
         self.home.break_minutes = self.home.break_minutes.clamp(0, 60);
         self.home.timers = self.home.timers.map(|m| m.clamp(1, 180));
     }
-    /// The same with these keys as they are at first. They are written like `bar.hide`.
+    /// The same with these keys as they are at first. They are written like `bar.hide`, or `bar.widgets.hide_ai` for a nested field.
     pub fn reset(&self, keys: &[&str]) -> Config {
+        fn reset_path(table: &mut toml::Table, first: &toml::Table, path: &[&str]) {
+            let Some((head, rest)) = path.split_first() else { return };
+            if rest.is_empty() {
+                match first.get(*head) {
+                    Some(v) => {
+                        table.insert((*head).into(), v.clone());
+                    }
+                    None => {
+                        table.remove(*head);
+                    }
+                }
+                return;
+            }
+            match (table.get_mut(*head).and_then(|v| v.as_table_mut()), first.get(*head).and_then(|v| v.as_table())) {
+                (Some(child), Some(default_child)) => reset_path(child, default_child, rest),
+                (None, Some(v)) => {
+                    table.insert((*head).into(), toml::Value::Table(v.clone()));
+                }
+                (Some(child), None) => {
+                    reset_path(child, &toml::Table::new(), rest);
+                }
+                (None, None) => {}
+            }
+        }
         let (Ok(mut t), Ok(first)) = (toml::Table::try_from(self), toml::Table::try_from(Config::default())) else { return self.clone() };
-        for (section, key) in keys.iter().filter_map(|k| k.split_once('.')) {
-            let Some(part) = t.get_mut(section).and_then(|s| s.as_table_mut()) else { continue };
-            match first.get(section).and_then(|s| s.get(key)) {
-                Some(v) => part.insert(key.into(), v.clone()),
-                None => part.remove(key),
-            };
+        for key in keys {
+            let path: Vec<&str> = key.split('.').collect();
+            reset_path(&mut t, &first, &path);
         }
         let mut c = Config::parse(&t.to_string());
         c.repair();

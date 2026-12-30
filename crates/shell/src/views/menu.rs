@@ -38,7 +38,7 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             let members = st.folder_on(name, monitor);
             let mut v: Vec<_> = members.iter().map(|t| i(if t.windows.contains(&st.active) { g::CHECK } else { g::WINDOW }, &st.app_name(&t.id), Act::App(t.id.clone()))).collect();
             v.push(None);
-            v.push(i(g::SETTINGS, tr("Apps and profiles"), Act::Open(What::Settings(Page::Apps))));
+            v.push(i(g::SETTINGS, tr("Apps and profiles"), Act::Goto(Page::AppsWidgets, 0)));
             if !st.cfg.context.presentation {
                 let key = name.clone();
                 v.push(i(g::BACK, tr("Ungroup icons"), Act::Set(Rc::new(move |c| c.bar.grouping.folders.retain(|_, v| *v != key)))));
@@ -98,7 +98,7 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 ));
             }
             items.push(None);
-            items.push(i(g::SETTINGS, tr("Why are these grouped?"), Act::Open(What::Settings(Page::Apps))));
+            items.push(i(g::SETTINGS, tr("Why are these grouped?"), Act::Goto(Page::AppsWidgets, 0)));
             items
         }
         Menu::App(id) => {
@@ -292,9 +292,9 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             v.extend([
                 i(g::BRUSH, tr("Glass and colour"), crate::editor::Command::Scope(smooth_core::appearance::Scope::Taskbar).into()),
                 i(g::PICTURE, tr("Presets"), crate::editor::Command::Tab(crate::editor::Tab::Presets).into()),
-                i(g::APPS, tr("Taskbar layout"), Act::Open(What::Settings(Page::Bar))),
-                i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
-                i(g::BELL, tr("System tray"), Act::Open(What::Settings(Page::SystemTray))),
+                i(g::APPS, tr("Taskbar layout"), Act::Goto(Page::Taskbar, 1)),
+                i(g::SETTINGS, tr("Settings"), Act::Goto(Page::System, 0)),
+                i(g::BELL, tr("System tray"), Act::Goto(Page::TrayAlerts, 0)),
                 i(g::WINDOW, tr("Taskbar settings"), Act::Url("ms-settings:taskbar".into())),
                 None,
                 i(if st.cfg.context.presentation { g::CHECK } else { g::SCREEN }, tr("Presentation mode"), Act::Set(Rc::new(|c| c.context.presentation ^= true))),
@@ -334,9 +334,9 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         ],
         Menu::Power => vec![
             i(g::HOME, tr("Open Home panel"), Act::Open(What::Home)),
-            i(g::APPS, tr("Taskbar layout"), Act::Open(What::Settings(Page::Bar))),
-            i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
-            i(g::BRUSH, tr("Appearance"), Act::Open(What::Settings(Page::Look))),
+            i(g::APPS, tr("Taskbar layout"), Act::Goto(Page::Taskbar, 1)),
+            i(g::SETTINGS, tr("Settings"), Act::Goto(Page::System, 0)),
+            i(g::BRUSH, tr("Appearance"), Act::Goto(Page::Appearance, 0)),
             None,
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),

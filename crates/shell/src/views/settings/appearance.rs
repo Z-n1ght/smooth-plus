@@ -12,36 +12,46 @@ pub(super) fn choices(l: &mut List, actions: Vec<(&str, bool, Command)>) {
     }
 }
 
-pub(super) fn rows(l: &mut List) -> bool {
+pub(super) fn rows(l: &mut List) {
     let st = l.ui.st;
     let e = &st.editor;
     choices(
         l,
         vec![
-            (tr("Glass and colour"), e.tab == Tab::Glass, Command::Tab(Tab::Glass)),
-            (tr("Presets"), e.tab == Tab::Presets, Command::Tab(Tab::Presets)),
-            (tr("Theme and motion"), e.tab == Tab::Motion, Command::Tab(Tab::Motion)),
+            (tr("Basic"), e.tab == Tab::Basic, Command::Tab(Tab::Basic)),
+            (tr("Advanced"), e.tab == Tab::Advanced, Command::Tab(Tab::Advanced)),
+            (tr("Motion"), e.tab == Tab::Motion, Command::Tab(Tab::Motion)),
+            (tr("Automatic rules"), e.tab == Tab::Rules, Command::Tab(Tab::Rules)),
+            (tr("Preset themes"), e.tab == Tab::Presets, Command::Tab(Tab::Presets)),
         ],
     );
-    if let Some(night) = st.scheduled {
-        let rules = &st.cfg.context;
-        let active = if night { &rules.dark } else { &rules.light };
-        if st.cfg.presets.contains_key(active) {
-            l.button(tr("Active rule"), active, tr("Pause rules"), Act::Set(Rc::new(|c| c.context.paused = true)));
-        }
-    }
     if !e.message.is_empty() {
         l.note(&e.message);
     }
     match e.tab {
-        Tab::Glass => glass(l),
+        Tab::Basic => glass(l, false),
+        Tab::Advanced => glass(l, true),
+        Tab::Motion => motion(l),
+        Tab::Rules => super::context::rules(l),
         Tab::Presets => presets(l),
-        Tab::Motion => return false,
     }
-    true
 }
 
-fn glass(l: &mut List) {
+fn motion(l: &mut List) {
+    let st = l.ui.st;
+    let cfg = &st.cfg;
+    l.section(tr("Motion"));
+    l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
+    l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
+    l.adjust(tr("Panel animation"), tr("Set to 0 to follow motion speed"), cfg.look.panel_ms.into(), Control::PanelTime, " ms");
+    l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
+    l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
+    if !st.look.animations {
+        l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
+    }
+}
+
+fn glass(l: &mut List, advanced: bool) {
     let st = l.ui.st;
     let scope = st.editor.scope;
     let tile = matches!(scope, Scope::Tile(_));
@@ -170,11 +180,6 @@ fn glass(l: &mut List) {
     } else if material == Glass::Solid {
         l.note(tr("Solid colour uses 100% opacity."));
     }
-    if matches!(scope, Scope::All | Scope::Taskbar) {
-        l.adjust(tr("Dock vertical position"), tr("Distance from the Dock to the screen edge"), st.cfg.bar.geometry.margin.into(), Control::Margin, " px");
-        l.adjust(tr("Dock icon size"), tr("Resize application icons on the Dock"), st.cfg.bar.icon_size.round() as i32, Control::DockIconSize, " px");
-        l.adjust(tr("Dock height"), tr("Resize the whole Dock"), st.cfg.bar.geometry.height.into(), Control::Height, " px");
-    }
     l.switch(
         tr("Improve readability"),
         tr("Strengthen text and its background"),
@@ -195,8 +200,8 @@ fn glass(l: &mut List) {
     } else {
         l.button(tr("This section"), inherit, tr("Reset"), Command::Reset(scope).into());
     }
-    l.switch(tr("Advanced"), tr("Border, gradient, shadow, saturation and text"), st.editor.advanced, Command::Advanced.into());
-    if st.editor.advanced {
+    if advanced {
+        l.section(tr("Advanced"));
         l.adjust(tr("Border thickness"), "", f.border.unwrap_or(1).into(), Control::Border, " px");
         l.swatch(tr("Border colour"), Swatch::Border, &pal.rim.hex());
         l.adjust(tr("Top highlight"), "", f.highlight.unwrap_or(70).into(), Control::Highlight, "%");

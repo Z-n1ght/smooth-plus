@@ -147,4 +147,10 @@ pub(super) fn rows(l: &mut List) {
             l.button(&st.app_name(id), sub, tr("Edit"), Act::EditButton(id.clone()));
         }
     }
+    l.section(tr("Labels and hidden apps"));
+    l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
+    for id in &cfg.bar.hidden_apps {
+        let k = id.clone();
+        l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
+    }
 }

@@ -2,20 +2,7 @@ use super::*;
 
 pub(super) fn icons(l: &mut List) {
     let t = &l.ui.st.cfg.tray;
-    let arrow = |last| {
-        Rc::new(move |c: &mut Config| {
-            c.tray.arrow_last = last;
-            c.tray.buttons.retain(|b| *b != StatusItem::Overflow);
-            let at = if last { c.tray.buttons.len() } else { 0 };
-            c.tray.buttons.insert(at, StatusItem::Overflow);
-            let key = crate::views::system_tray::status_drag(StatusItem::Overflow);
-            let live: Vec<_> = c.tray.buttons.iter().map(|b| crate::views::system_tray::status_drag(*b)).collect();
-            let others: Vec<_> = c.tray.dock_order.iter().filter(|saved| **saved != key).cloned().collect();
-            let target = if last { others.last() } else { others.first() };
-            smooth_core::tray::place_dock(c, &key, &live, target.map(|target| (target.as_str(), last)));
-        }) as Change
-    };
-    l.pick(tr("Arrow position"), "", &[(tr("Left"), t.buttons.first() == Some(&StatusItem::Overflow), arrow(false)), (tr("Right"), t.buttons.last() == Some(&StatusItem::Overflow), arrow(true))]);
+    l.note(tr("Move the Hidden icons row in System button order to choose which side the arrow is on."));
     l.adjust(tr("Tray icon size"), "", t.icon_size.into(), Control::TraySize, " px");
     l.adjust(tr("Icon spacing"), "", t.icon_gap.into(), Control::TrayGap, " px");
     l.adjust(tr("Rows in the menu"), "", t.rows.into(), Control::TrayRows, "");
@@ -87,6 +74,7 @@ pub(super) fn order(l: &mut List) {
                         let target = crate::views::system_tray::status_drag(to);
                         let live: Vec<_> = c.tray.buttons.iter().map(|b| crate::views::system_tray::status_drag(*b)).collect();
                         smooth_core::tray::place_dock(c, &key, &live, Some((&target, next > index)));
+                        c.tray.arrow_last = c.tray.buttons.last() == Some(&StatusItem::Overflow);
                     }));
                     l.ui.icon_button(r, glyph, label, change).detail = name.into();
                 }
