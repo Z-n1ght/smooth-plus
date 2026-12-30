@@ -43,6 +43,8 @@ pub struct GlassStyle {
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
     pub shadow_opacity: f32,
+    /// Opacity of the dock chrome; its content remains fully visible.
+    pub surface_opacity: f32,
     pub shadow_offset: f32,
     pub border: f32,
     pub highlight: f32,
@@ -61,7 +63,17 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop: Backdrop::Solid, shadow: nine, shadow_reach: reach, shadow_opacity: 1.0, shadow_offset: (reach * 0.18).round(), border: 1.0, highlight: 0.7, saturation: 1.0 })
+        Ok(GlassStyle {
+            backdrop: Backdrop::Solid,
+            shadow: nine,
+            shadow_reach: reach,
+            shadow_opacity: 1.0,
+            surface_opacity: 1.0,
+            shadow_offset: (reach * 0.18).round(),
+            border: 1.0,
+            highlight: 0.7,
+            saturation: 1.0,
+        })
     }
 }
 
@@ -100,6 +112,7 @@ pub struct Glass {
     tint: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
+    surface_opacity: Cell<f32>,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
@@ -179,6 +192,7 @@ impl Glass {
             tint,
             shadow,
             rim,
+            surface_opacity: Cell::new(1.0),
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
@@ -210,6 +224,7 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
+        self.surface_opacity.set(s.surface_opacity.clamp(0.0, 1.0));
         let apply = || -> Result<()> {
             let source: CompositionBrush = match &s.backdrop {
                 Backdrop::Live => c.CreateHostBackdropBrush()?.cast()?,
@@ -229,6 +244,8 @@ impl Glass {
         if !available {
             self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
         }
+        self.backdrop.SetOpacity(self.surface_opacity.get())?;
+        self.tint.SetOpacity(self.surface_opacity.get())?;
         if let Some(f) = &*self.frost.borrow() {
             let live = available && matches!(s.backdrop, Backdrop::Live);
             if live {
@@ -264,13 +281,14 @@ impl Glass {
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * (1.0 - s.highlight))))?)?;
         let shape = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
         self.props.InsertScalar(h!("stroke"), s.border)?;
-        self.rim.SetIsVisible(s.border > 0.0 && p.rim.a > 0.0)?;
+        self.rim.SetOpacity(self.surface_opacity.get())?;
+        self.rim.SetIsVisible(s.border > 0.0 && p.rim.a > 0.0 && self.surface_opacity.get() > 0.0)?;
         shape.SetStrokeThickness(s.border.max(1.0))?;
         shape.SetStrokeBrush(&rim)?;
 
         self.shadow.SetBrush(&s.shadow)?;
-        self.shadow.SetOpacity(s.shadow_opacity)?;
-        self.shadow.SetIsVisible(s.shadow_opacity > 0.0)?;
+        self.shadow.SetOpacity(s.shadow_opacity * self.surface_opacity.get())?;
+        self.shadow.SetIsVisible(s.shadow_opacity > 0.0 && self.surface_opacity.get() > 0.0)?;
         let r = s.shadow_reach;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + ({}), 0)", s.shadow_offset)))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
@@ -279,7 +297,7 @@ impl Glass {
     /// A joined taskbar draws one common backdrop. Its buttons keep their own
     /// content, compositor clips, animation and hit rectangles.
     pub fn background(&self, visible: bool) -> Result<()> {
-        let opacity = if visible { 1.0 } else { 0.0 };
+        let opacity = if visible { self.surface_opacity.get() } else { 0.0 };
         self.backdrop.SetOpacity(opacity)?;
         self.tint.SetOpacity(opacity)?;
         self.rim.SetOpacity(opacity)?;

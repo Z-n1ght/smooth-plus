@@ -110,11 +110,6 @@ fn glass(l: &mut List) {
     } else if actual != material {
         l.note(tr("Using wallpaper. Live needs Windows 11."));
     }
-    if actual != Glass::Solid {
-        l.adjust(tr("Background opacity"), tr("Slide left to see more behind the bar"), opacity.into(), Control::Opacity, "%");
-    } else if material == Glass::Solid {
-        l.note(tr("Solid colour uses 100% opacity."));
-    }
     if actual == Glass::Wallpaper {
         l.adjust(tr("Wallpaper blur"), "", f.blur.unwrap_or(9).into(), Control::Blur, "");
     }
@@ -170,6 +165,11 @@ fn glass(l: &mut List) {
     l.adjust(tr("Corner radius"), tr("Limited to half the height"), f.radius.unwrap_or(if panels { 28 } else { 22 }).into(), Control::Radius, " px");
     l.adjust(tr("Border opacity"), "", f.border_opacity.unwrap_or((pal.rim.a * 100.0).round() as u8).into(), Control::BorderOpacity, "%");
     l.adjust(tr("Shadow"), "", f.shadow.unwrap_or(if pal.dark { 100 } else { 55 }).into(), Control::Shadow, "%");
+    if actual != Glass::Solid {
+        l.adjust(tr("Transparency"), tr("At 100%, only dock icons remain visible"), (100 - opacity).into(), Control::Transparency, "%");
+    } else if material == Glass::Solid {
+        l.note(tr("Solid colour uses 100% opacity."));
+    }
     if matches!(scope, Scope::All | Scope::Taskbar) {
         l.adjust(tr("Dock vertical position"), tr("Distance from the Dock to the screen edge"), st.cfg.bar.geometry.margin.into(), Control::Margin, " px");
         l.adjust(tr("Dock icon size"), tr("Resize application icons on the Dock"), st.cfg.bar.icon_size.round() as i32, Control::DockIconSize, " px");

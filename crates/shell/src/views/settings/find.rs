@@ -20,6 +20,7 @@ fn results(query: &str) -> Vec<(Page, &'static str, Option<Island>)> {
     use Page::*;
     for (p, name, keywords) in [
         (Look, "Background opacity", "độ mờ trong suốt transparency kính nền alpha przezroczystość"),
+        (Look, "Transparency", "độ trong suốt xuyên qua dock chỉ còn biểu tượng icon"),
         (Look, "Background colour", "màu nền color HEX tint"),
         (Look, "Wallpaper blur", "blur làm mờ kính live hình nền rozmycie"),
         (Look, "Material", "kính live wallpaper solid"),
@@ -110,6 +111,7 @@ fn common_queries_reach_their_controls() {
     for (q, expected) in [
         ("độ mờ", "Background opacity"),
         ("trong suot", "Background opacity"),
+        ("xuyen qua dock", "Transparency"),
         ("mau nen", "Background colour"),
         ("Blur", "Wallpaper blur"),
         ("loi chao", "Show Home tile"),
