@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.77 - Smooth Plus by Zn1ght
+
+### English
+
+- Restore the established Vietnamese taskbar visibility labels: “Ghim/ẩn thanh Dock”, “Luôn hiện”, “Ẩn trong app” and “Luôn ẩn”.
+
+### Vietnamese
+
+- Khôi phục cách dịch quen thuộc cho các tùy chọn hiển thị thanh Dock: “Ghim/ẩn thanh Dock”, “Luôn hiện”, “Ẩn trong app” và “Luôn ẩn”.
+
 ## 1.0.76 - Smooth Plus by Zn1ght
 
 ### English
