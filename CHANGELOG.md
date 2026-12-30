@@ -1,5 +1,23 @@
 # Changes
 
+## 1.0.75 - Smooth Plus by Zn1ght
+
+### English
+
+- Add GPU load, graphics memory and driver-reported temperature monitoring, plus a combined Resources widget and diagnostics page.
+- Add per-device Bluetooth names, icons and pinning; optional Antigravity quota checks through the installed `agy` CLI.
+- Add side-by-side built-in appearance preset comparisons, local `.ics` calendar files and meeting links.
+- Improve Wi-Fi refresh, taskbar geometry and Spotify search.
+- Include adjustable dock transparency and preserve the last Settings page and scroll position when reopening the app.
+
+### Vietnamese
+
+- Thêm theo dõi mức tải GPU, bộ nhớ đồ họa và nhiệt độ do driver cung cấp; bổ sung widget Tài nguyên tổng hợp và trang Chẩn đoán.
+- Cho phép tùy chỉnh tên, biểu tượng và ghim từng thiết bị Bluetooth; thêm kiểm tra hạn mức Antigravity tùy chọn qua `agy` CLI.
+- Thêm bảng so sánh preset giao diện, lịch `.ics` cục bộ và liên kết tham gia cuộc họp.
+- Cải thiện làm mới Wi-Fi, hình học Taskbar và tìm kiếm Spotify.
+- Bao gồm tùy chỉnh độ trong suốt Dock và khôi phục trang/vị trí cuộn Cài đặt gần nhất khi mở lại app.
+
 ## 1.0.74 - Smooth Plus by Zn1ght
 
 ### English

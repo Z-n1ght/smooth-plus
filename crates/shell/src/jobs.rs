@@ -511,9 +511,9 @@ pub fn antigravity(link: &Link) {
     });
 }
 fn agy_output(exe: &std::path::Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    use std::io::Read;
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
-    use std::io::Read;
 
     let mut child = Command::new(exe)
         .args(args)
@@ -542,7 +542,11 @@ fn agy_output(exe: &std::path::Path, args: &[&str]) -> Result<Vec<u8>, String> {
         std::thread::sleep(Duration::from_millis(40));
     };
     let bytes = reader.join().map_err(|_| "Could not read Antigravity output".to_string())?.map_err(|e| e.to_string())?;
-    if status.success() { Ok(bytes) } else { Err("Antigravity CLI command failed".into()) }
+    if status.success() {
+        Ok(bytes)
+    } else {
+        Err("Antigravity CLI command failed".into())
+    }
 }
 /// A page, asked for at most every five minutes.
 fn fetched(url: &str) -> String {
