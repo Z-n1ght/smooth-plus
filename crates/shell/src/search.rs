@@ -378,7 +378,7 @@ mod tests {
         st.results = results(&st, "notep");
         let can = |st: &State, on: bool| st.results[0].more.iter().any(|m| matches!(&m.2, Act::StartPin(id, x) if id == "notepad" && *x == on));
         assert!(can(&st, true) && !can(&st, false));
-        st.cfg.bar.start_pins = Some(vec!["notepad".into()]);
+        st.cfg.bar.start_pins = Some(smooth_core::start::StartPins::from_bar(&["notepad".into()]));
         pins_changed(&mut st);
         assert!(can(&st, false) && !can(&st, true));
         assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| h.more.is_empty()));

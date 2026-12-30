@@ -175,6 +175,9 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                     v.push(i(g::RIGHT, tr("Move later"), Act::StartMove(id.clone(), 1)));
                 }
             }
+            if let Some(folder) = st.open_folder {
+                v.push(i(g::BACK, tr("Remove from folder"), Act::StartRemoveFromFolder(folder, id.clone())));
+            }
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));
@@ -188,7 +191,50 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 i(if st.cfg.search.start_sort == sort { g::CHECK } else { ' ' }, super::start::sort_label(sort), Act::Set(Rc::new(move |c| c.search.start_sort = sort)))
             })
             .collect(),
-        Menu::StartPins => vec![i(g::MORE, tr("Name (A–Z)"), Act::StartSortPins), None, i(QUESTION, tr("Hold and drag to swap pinned apps"), Act::None)],
+        Menu::StartPins => vec![
+            i(g::MORE, tr("Name (A-Z)"), Act::StartSortPins),
+            i(g::APPS, tr("Import Windows Start pins"), Act::TakeStartPins),
+            None,
+            i(QUESTION, tr("Hold and drag onto another app to make a folder"), Act::None),
+        ],
+        Menu::StartFolder(id) => vec![
+            i(g::EDIT, tr("Rename folder"), Act::StartRename(*id)),
+            bad(g::BACK, tr("Ungroup folder"), Act::StartUngroup(*id)),
+            i(g::CLOSE, tr("Cancel"), Act::None),
+        ],
+        Menu::WinX => {
+            use smooth_platform::util::system;
+            vec![
+                i(g::APPS, tr("Installed apps"), Act::Url("ms-settings:appsfeatures".into())),
+                i(g::POWER, tr("Power options"), Act::Url("ms-settings:powersleep".into())),
+                i(g::BELL, tr("Event Viewer"), Act::Url(system("eventvwr.msc"))),
+                i(g::INFO, tr("About this PC"), Act::Url("ms-settings:about".into())),
+                i(g::SPEED, tr("Device Manager"), Act::Url(system("devmgmt.msc"))),
+                i(g::GLOBE, tr("Network connections"), Act::Url(system("ncpa.cpl"))),
+                i(g::WINDOW, tr("Disk Management"), Act::Url(system("diskmgmt.msc"))),
+                i(g::SETTINGS, tr("Computer Management"), Act::Url(system("compmgmt.msc"))),
+                None,
+                i(g::CODE, tr("Terminal"), Act::Url(system(r"WindowsPowerShell\v1.0\powershell.exe"))),
+                i(g::SPEED, tr("Task Manager"), Act::Url(system("taskmgr.exe"))),
+                i(g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into())),
+                i(g::FOLDER, tr("File Explorer"), Act::Url("explorer.exe".into())),
+                i(g::SEARCH, tr("Search"), Act::Open(What::Start)),
+                None,
+                i(g::POWER, tr("Shut down or sign out"), Act::Open(What::Menu(Menu::Power))),
+                i(g::HIDE, tr("Show desktop"), Act::Desktop),
+            ]
+        }
+        Menu::Reset(p) => {
+            let (what, keys) = super::settings::reset(*p);
+            let does = Act::Set(Rc::new(move |c| *c = c.reset(&keys)));
+            vec![
+                Some(Item { glyph: QUESTION, label: what.into(), act: Act::None, bad: false }),
+                i(g::RESTART, tr("What you pinned, hid or named stays"), Act::None),
+                None,
+                bad(g::RESTART, tr("Reset"), does),
+                i(g::CLOSE, tr("Cancel"), Act::None),
+            ]
+        }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
             let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
@@ -282,6 +328,10 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             rows.push(i(g::SETTINGS, tr("Network settings"), Act::Url("ms-settings:network".into())));
             rows
         }
+        Menu::ForgetWifi(ssid) => vec![
+            i(g::SETTINGS, tr("Network settings"), Act::Url("ms-settings:network-wifi".into())),
+            bad(g::DELETE, tr("Forget network"), Act::AskForget(Some(ssid.clone()))),
+        ],
         Menu::Battery => vec![i(g::POWER, tr("Power"), Act::Open(What::Quick(Quick::Power))), i(g::SETTINGS, tr("Power settings"), Act::Url("ms-settings:powersleep".into()))],
         Menu::Clock => vec![
             i(g::CALENDAR, tr("Calendar and time"), Act::Open(What::Calendar)),
@@ -325,9 +375,11 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                         v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())));
                     }
                 }
+                StashKind::Text(_) if x.color().is_some() => v.extend(x.color().into_iter().flat_map(|c| [c.css_rgb(), c.css_hsl()]).map(|t| i(g::COPY, &t, Act::Copy(t.clone())))),
                 StashKind::Text(_) if x.link().is_some() => v.extend(x.link().map(|l| i(g::GLOBE, tr("Open link"), Act::Url(l.into())))),
                 StashKind::Image(p) => {
-                    v.extend([i(g::WINDOW, tr("Open"), Act::Url(p.clone())), i(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))])
+                    v.extend([i(g::WINDOW, tr("Open"), Act::Url(p.clone())), i(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))]);
+                    v.push(i(g::TEXT, tr("Copy the text in it"), Act::Words(p.clone())));
                 }
                 _ => {}
             }

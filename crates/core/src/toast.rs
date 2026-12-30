@@ -78,7 +78,24 @@ pub fn foreground_arguments(xml: &str) -> Option<String> {
     if !tag.starts_with(char::is_whitespace) || attr(tag, "activationType").is_some_and(|t| !t.eq_ignore_ascii_case("foreground")) {
         return None;
     }
-    attr(tag, "launch")
+    attr(tag, "launch").filter(|l| !l.is_empty())
+}
+/// Electron programs (Discord, Slack, Zalo and others) rarely write click arguments into their toasts.
+/// They remember which notification leads where under the toast's Tag, and expect it back as `type=click&tag=...`.
+pub fn electron_arguments(xml: &str, tag: &str) -> Option<String> {
+    let rest = &xml[xml.find("<toast")? + 6..];
+    if !rest.starts_with([' ', '\t', '\r', '\n', '>', '/']) {
+        return None;
+    }
+    let first = &rest[..end_of_tag(rest)?];
+    if attr(first, "activationType").is_some() || attr(first, "launch").is_some_and(|l| !l.is_empty()) {
+        return None;
+    }
+    (!tag.is_empty() && !tag.contains(['&', '='])).then(|| format!("type=click&tag={tag}"))
+}
+/// Arguments for a toast's registered callback, including Electron's Tag-based activation.
+pub fn activation_arguments(xml: &str, tag: &str) -> Option<String> {
+    foreground_arguments(xml).or_else(|| electron_arguments(xml, tag))
 }
 /// `ms-settings:…` or `https://…`, but no file and nothing that starts a program by its path.
 fn is_link(s: &str) -> bool {
@@ -163,6 +180,19 @@ mod tests {
         assert_eq!(foreground_arguments(r#"<toast activationType="background" launch="reply"/>"#), None);
         assert_eq!(foreground_arguments(r#"<toast><visual/></toast>"#), None);
         assert_eq!(foreground_arguments(r#"<toaster launch="bad"/>"#), None);
+    }
+    #[test]
+    fn electron_toasts_use_their_tag_as_click_arguments() {
+        let xml = r#"<toast><visual><binding template="ToastGeneric"><text>Tin nhắn mới</text></binding></visual></toast>"#;
+        assert_eq!(electron_arguments(xml, "n#https://zalo.me#07"), Some("type=click&tag=n#https://zalo.me#07".into()));
+        assert_eq!(electron_arguments(xml, ""), None);
+        assert_eq!(electron_arguments(xml, "a&b"), None);
+        assert_eq!(electron_arguments(xml, "a=b"), None);
+        assert_eq!(electron_arguments(r#"<toast launch="chat=7"/>"#, "tag"), None);
+        assert_eq!(electron_arguments(r#"<toast activationType="protocol" launch="https://a.b"/>"#, "tag"), None);
+        assert_eq!(electron_arguments(r#"<toast launch=""/>"#, "tag").as_deref(), Some("type=click&tag=tag"));
+        assert_eq!(activation_arguments(r#"<toast launch="chat=7"/>"#, "tag").as_deref(), Some("chat=7"));
+        assert_eq!(activation_arguments(xml, "tag").as_deref(), Some("type=click&tag=tag"));
     }
     #[test]
     fn reads_the_words() {

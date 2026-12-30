@@ -28,6 +28,8 @@ impl Edge {
 }
 choice!(Alignment { Center, Left, Right });
 choice!(StartSort { Recommended, Name, RecentlyUsed, RecentlyInstalled });
+choice!(AppsAs { Grid, List });
+choice!(QuickTile { Quiet, Focus, Theme, Screenshot, ColorPicker, NightLight, Cast, Accessibility, DarkMode, Airplane, Hotspot, Vpn, BatterySaver, Microphones, Project });
 choice!(BarShape { Islands, Joined, Divided });
 choice!(Priority { Normal, Keep, Fold, Overflow });
 choice!(Vertical { Center, Top, Bottom });
@@ -200,6 +202,7 @@ pub struct Config {
     pub home: Home,
     pub weather: WeatherCfg,
     pub search: SearchCfg,
+    pub quick: QuickCfg,
     pub alerts: Alerts,
     pub games: Games,
     pub feeds: Feeds,
@@ -218,6 +221,7 @@ impl Default for Config {
             home: Home::default(),
             weather: WeatherCfg::default(),
             search: SearchCfg::default(),
+            quick: QuickCfg::default(),
             alerts: Alerts::default(),
             games: Games::default(),
             feeds: Feeds::default(),
@@ -305,7 +309,7 @@ pub struct Bar {
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
-    pub start_pins: Option<Vec<String>>,
+    pub start_pins: Option<crate::start::StartPins>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
 }
@@ -522,6 +526,8 @@ pub struct HomeTile {
     pub timer: bool,
     pub events: bool,
     pub agents: bool,
+    /// Caps Lock, Num Lock and another sound output show in the pill for a moment.
+    pub changes: bool,
 }
 impl Default for HomeTile {
     fn default() -> Self {
@@ -539,6 +545,7 @@ impl Default for HomeTile {
             timer: true,
             events: true,
             agents: true,
+            changes: false,
         }
     }
 }
@@ -773,6 +780,12 @@ pub struct Home {
     pub notifications: bool,
     pub calendar: bool,
     pub focus_minutes: i64,
+    /// Ring when a timer ends, instead of a short sound.
+    pub ring: bool,
+    /// The break that starts by itself afterwards; 0 for none.
+    pub break_minutes: i64,
+    /// Minutes on the two buttons for a timer.
+    pub timers: [i64; 2],
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -791,8 +804,38 @@ pub struct SearchCfg {
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
     pub start_sort: StartSort,
+    /// All apps as tiles, or as a list under letters.
+    pub apps_as: AppsAs,
     /// Which Windows Settings groups appear in Start search.
     pub settings: SettingsSearch,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuickCfg {
+    /// Tiles shown in Quick settings, in their order.
+    pub tiles: Vec<QuickTile>,
+}
+impl Default for QuickCfg {
+    fn default() -> Self {
+        Self { tiles: vec![QuickTile::Quiet, QuickTile::Focus, QuickTile::Theme, QuickTile::Screenshot, QuickTile::ColorPicker, QuickTile::NightLight, QuickTile::Cast, QuickTile::Accessibility] }
+    }
+}
+impl QuickCfg {
+    pub fn toggle(&mut self, t: QuickTile) {
+        if self.tiles.contains(&t) {
+            self.tiles.retain(|x| *x != t);
+        } else {
+            self.tiles.push(t);
+        }
+    }
+    pub fn step(&mut self, t: QuickTile, back: bool) {
+        let Some(i) = self.tiles.iter().position(|x| *x == t) else { return };
+        let to = if back { i.checked_sub(1) } else if i + 1 < self.tiles.len() { Some(i + 1) } else { None };
+        if let Some(to) = to {
+            self.tiles.swap(i, to);
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -821,6 +864,8 @@ pub struct Alerts {
     pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
+    /// So do files that were downloaded.
+    pub downloads: bool,
     pub muted: Vec<String>,
 }
 
@@ -837,6 +882,8 @@ pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
+    /// Days after which it is forgotten, except for what is kept; 0 for never.
+    pub forget_days: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -947,7 +994,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25, ring: false, break_minutes: 0, timers: [5, 15] }
     }
 }
 impl Default for WeatherCfg {
@@ -957,7 +1004,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, start_sort: StartSort::Recommended, settings: SettingsSearch::default() }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, start_sort: StartSort::Recommended, apps_as: AppsAs::Grid, settings: SettingsSearch::default() }
     }
 }
 impl Default for SettingsSearch {
@@ -967,7 +1014,7 @@ impl Default for SettingsSearch {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, downloads: false, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -977,7 +1024,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, forget_days: 0 }
     }
 }
 
@@ -1044,6 +1091,7 @@ impl Config {
             home: section(&t, "home"),
             weather: section(&t, "weather"),
             search: section(&t, "search"),
+            quick: section(&t, "quick"),
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
@@ -1066,6 +1114,18 @@ impl Config {
     pub fn repair(&mut self) {
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
+        if let Some(p) = &mut self.bar.start_pins {
+            p.repair();
+        }
+        let mut i = 0;
+        while i < self.quick.tiles.len() {
+            let t = self.quick.tiles[i];
+            if self.quick.tiles[..i].contains(&t) {
+                self.quick.tiles.remove(i);
+            } else {
+                i += 1;
+            }
+        }
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
@@ -1164,6 +1224,22 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+        self.home.break_minutes = self.home.break_minutes.clamp(0, 60);
+        self.home.timers = self.home.timers.map(|m| m.clamp(1, 180));
+    }
+    /// The same with these keys as they are at first. They are written like `bar.hide`.
+    pub fn reset(&self, keys: &[&str]) -> Config {
+        let (Ok(mut t), Ok(first)) = (toml::Table::try_from(self), toml::Table::try_from(Config::default())) else { return self.clone() };
+        for (section, key) in keys.iter().filter_map(|k| k.split_once('.')) {
+            let Some(part) = t.get_mut(section).and_then(|s| s.as_table_mut()) else { continue };
+            match first.get(section).and_then(|s| s.get(key)) {
+                Some(v) => part.insert(key.into(), v.clone()),
+                None => part.remove(key),
+            };
+        }
+        let mut c = Config::parse(&t.to_string());
+        c.repair();
+        c
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
@@ -1216,7 +1292,7 @@ mod tests {
             let mut cfg = Config::default();
             cfg.search.start_sort = *sort;
             cfg.bar.pins = Some(vec!["dock-a".into(), "dock-b".into()]);
-            cfg.bar.start_pins = Some(vec!["start-c".into(), "start-a".into(), "start-b".into()]);
+            cfg.bar.start_pins = Some(crate::start::StartPins::from_bar(&["start-c".into(), "start-a".into(), "start-b".into()]));
             let restored = Config::parse(&toml::to_string_pretty(&cfg).unwrap());
             assert_eq!(restored.search.start_sort, *sort);
             assert_eq!(restored.bar.start_pins, cfg.bar.start_pins);

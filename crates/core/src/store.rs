@@ -5,13 +5,21 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
+/// Turns what is in a file into what is written there, or back.
+pub type Open = fn(Vec<u8>) -> std::io::Result<Vec<u8>>;
+/// Seals what is written into a file.
+pub type Seal = fn(Vec<u8>) -> Vec<u8>;
+
 /// The text of a file, or `None` if there is no such file. What the program cannot read it would
 /// replace with the next save, so a file that is busy is tried again, and one that is not proper
 /// text is copied to `.bad` first.
 pub fn read(path: &Path) -> Option<String> {
+    read_with(path, Ok)
+}
+fn read_with(path: &Path, open: Open) -> Option<String> {
     for wait in [0, 50, 150, 400, 900] {
         std::thread::sleep(std::time::Duration::from_millis(wait));
-        match std::fs::read(path) {
+        match std::fs::read(path).and_then(open) {
             Ok(b) => {
                 if let Some(b) = b.strip_prefix(&[0xff, 0xfe]) {
                     // What Notepad calls Unicode.
@@ -33,7 +41,10 @@ pub fn read(path: &Path) -> Option<String> {
 
 /// Reads a file, or gives the default. A file that makes no sense is kept as `.bad`.
 pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let Some(text) = read(path) else { return T::default() };
+    load_with(path, Ok)
+}
+pub fn load_with<T: DeserializeOwned + Default>(path: &Path, open: Open) -> T {
+    let Some(text) = read_with(path, open) else { return T::default() };
     serde_json::from_str(&text).unwrap_or_else(|_| {
         let _ = std::fs::rename(path, path.with_extension("bad"));
         T::default()
@@ -127,6 +138,16 @@ impl ScreenTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn what_nobody_can_open_is_put_aside() {
+        let file = std::env::temp_dir().join(format!("smooth-sealed-{}.json", std::process::id()));
+        std::fs::write(&file, "[1]").unwrap();
+        assert_eq!(load_with::<Vec<i32>>(&file, |b| Ok([&b[..], b" "].concat())), [1]);
+        assert_eq!(load_with::<Vec<i32>>(&file, |_| Err(std::io::ErrorKind::InvalidData.into())), Vec::<i32>::new());
+        let bad = file.with_extension("bad");
+        assert_eq!((std::fs::read(&bad).unwrap(), file.exists()), (b"[1]".to_vec(), false));
+        let _ = std::fs::remove_file(bad);
+    }
     #[test]
     fn a_timer_goes_on() {
         let t = KeptTimer { total: 600, left: 90_000, at: 1000, paused: false, focus: true };

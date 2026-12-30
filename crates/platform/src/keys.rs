@@ -16,6 +16,8 @@ pub enum Key {
     /// Win+1…9, counted from 0; with Shift: a new window.
     App(usize, bool),
     Quick,
+    /// Win+X: the tools of the system.
+    System,
     Tray,
     Calendar,
     LayoutChanged,
@@ -33,12 +35,16 @@ pub enum Key {
     VolumeUp,
     VolumeDown,
     Mute,
+    /// Caps Lock, or Num Lock with `true`, was pressed and is on from now, or off.
+    Lock(bool, bool),
 }
 
 pub static WIN: AtomicBool = AtomicBool::new(false);
 pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
 pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
+/// Whether anybody wants to know of `Key::Lock`.
+pub static LOCKS: AtomicBool = AtomicBool::new(false);
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
@@ -214,6 +220,7 @@ impl Machine {
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
                     0x41 if !self.shift => Some(Key::Quick),
                     0x42 if !self.shift => Some(Key::Tray),
+                    0x58 if !self.shift => Some(Key::System),
                     0x4E if !self.shift => Some(Key::Calendar),
                     // Win+Shift+S is a screenshot and stays with Windows.
                     0x53 | 0x51 if !self.shift => Some(Key::Search),
@@ -316,6 +323,16 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     let v = VIRTUAL_KEY(k.vkCode as u16);
                     if v == VK_SNAPSHOT || down && v == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN)) {
                         SNIP.store(GetTickCount64(), Relaxed);
+                    }
+                    if matches!(v, VK_CAPITAL | VK_NUMLOCK) && LOCKS.load(Relaxed) {
+                        // Asked when it is let go as well: only a thread that asks is told how the key stands the next time.
+                        let was = GetKeyState(v.0 as i32) & 1 != 0;
+                        if down && !held(v) {
+                            // The key has not done its work yet.
+                            if let Some(p) = post.as_ref() {
+                                p(Key::Lock(v == VK_NUMLOCK, !was));
+                            }
+                        }
                     }
                     let switch_language = match v {
                         VK_SPACE => m.win,
@@ -434,6 +451,15 @@ mod tests {
         }
         let sequence = [(LWIN, true), (VK_SPACE.0, true), (VK_SPACE.0, false), (LWIN, false)];
         assert!(run(&mut Machine::default(), &ALL, &sequence).iter().all(|v| *v == Verdict::default()));
+    }
+    #[test]
+    fn win_x_opens_the_system_tools_once() {
+        let keys = [(LWIN, true), (0x58, true), (0x58, true), (0x58, false), (LWIN, false)];
+        let v = run(&mut Machine::default(), &ALL, &keys);
+        assert_eq!(v[1].key, Some(Key::System));
+        assert!(v[1..4].iter().all(|v| v.swallow));
+        assert!(v[2..].iter().all(|v| v.key.is_none()));
+        assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None });
     }
 
     #[test]

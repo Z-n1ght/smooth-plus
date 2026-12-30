@@ -44,6 +44,9 @@ pub struct Net {
     /// The network that could not be joined last time.
     pub failed: Option<String>,
     pub devices: Vec<Bluetooth>,
+    pub airplane: Option<bool>,
+    pub hotspot: Option<bool>,
+    pub vpns: Vec<crate::vpn::Vpn>,
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
@@ -52,6 +55,13 @@ pub enum Cmd {
     Scan,
     WifiPower(bool),
     BluetoothPower(bool),
+    /// Switch off every radio, or bring back what was on.
+    Airplane(bool),
+    Hotspot(bool),
+    /// Connect a VPN, or let it go.
+    Vpn(String, bool),
+    /// Drop the saved profile of this Wi-Fi network.
+    Forget(String),
     Connect(String, Option<String>),
     /// See whether joining this network has worked; so many looks are left.
     Check(String, u8),
@@ -267,6 +277,32 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             match cmd {
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
+                Cmd::Airplane(on) => {
+                    for kind in [RadioKind::WiFi, RadioKind::Bluetooth] {
+                        power(kind, on);
+                    }
+                }
+                Cmd::Hotspot(on) => {
+                    let again = own.clone();
+                    crate::util::thread("hotspot", move || {
+                        let _ = crate::hotspot::switch(on);
+                        let _ = again.send(Cmd::Refresh);
+                    });
+                }
+                Cmd::Vpn(name, on) => {
+                    let again = own.clone();
+                    crate::util::thread("vpn", move || {
+                        let _ = crate::vpn::switch(&name, on);
+                        let _ = again.send(Cmd::Refresh);
+                    });
+                }
+                Cmd::Forget(ssid) => {
+                    if let Some(w) = Wlan::open() {
+                        let profile = w.list().ok().and_then(|l| l.into_iter().find(|x| x.ssid == ssid).map(|x| x.profile)).unwrap_or_else(|| ssid.clone());
+                        w.forget(&profile);
+                    }
+                    later(&own, 400, Cmd::Scan);
+                }
                 Cmd::Connect(ssid, pw) => {
                     net.failed = None;
                     if Wlan::open().is_some_and(|w| w.connect(&ssid, pw.as_deref())) {
@@ -299,6 +335,12 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             status(&mut net);
             let on = |k| radio(k).map(|r| r.State().is_ok_and(|s| s == RadioState::On));
             (net.wifi, net.bluetooth) = (on(RadioKind::WiFi), on(RadioKind::Bluetooth));
+            net.airplane = match (net.wifi, net.bluetooth) {
+                (None, None) => None,
+                (w, b) => Some(!w.unwrap_or(false) && !b.unwrap_or(false)),
+            };
+            net.hotspot = crate::hotspot::get();
+            net.vpns = crate::vpn::list();
             if scan {
                 if let Some(w) = Wlan::open() {
                     unsafe { WlanScan(w.handle, &w.interface, None, None, None) };

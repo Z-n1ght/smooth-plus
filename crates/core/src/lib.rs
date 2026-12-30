@@ -1,11 +1,13 @@
 //! Everything the shell decides without asking Windows. All of it is unit-tested.
 pub mod agents;
+pub mod applist;
 pub mod appearance;
 pub mod calc;
 pub mod codes;
 pub mod config;
 pub mod context;
 pub mod date;
+pub mod downloads;
 pub mod edit;
 pub mod feeds;
 pub mod groups;
@@ -14,10 +16,12 @@ pub mod ics;
 pub mod layout;
 pub mod lunar;
 pub mod preset;
+pub mod qr;
 pub mod quickadd;
 pub mod release;
 pub mod removal;
 pub mod search;
+pub mod start;
 pub mod stash;
 pub mod store;
 pub mod tasks;

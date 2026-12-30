@@ -30,6 +30,8 @@ pub struct Session {
 pub struct Sound {
     pub volume: f32,
     pub muted: bool,
+    /// Whether every microphone is muted; `None` when there is none.
+    pub quiet: Option<bool>,
     /// Id of the output in use; empty when there is none.
     pub device: String,
     pub devices: Vec<Device>,
@@ -45,6 +47,8 @@ pub enum Cmd {
     Device(String),
     Session(String, f32),
     SessionMute(String, bool),
+    /// Mute every microphone, or let them hear again.
+    MuteMicrophones(bool),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
     /// Keep the per-app list fresh while a full-screen window may need audio detection.
@@ -149,6 +153,50 @@ fn sessions(d: &IMMDevice) -> Vec<Session> {
     out
 }
 
+/// Capture endpoints that are active now. Reading their mute state never records anything.
+fn microphones(e: &IMMDeviceEnumerator) -> Vec<IMMDevice> {
+    unsafe {
+        let Ok(c) = e.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) else { return vec![] };
+        (0..c.GetCount().unwrap_or(0)).filter_map(|i| c.Item(i).ok()).collect()
+    }
+}
+fn mics_quiet(e: &IMMDeviceEnumerator) -> Option<bool> {
+    let mut any = false;
+    let mut all = true;
+    for d in microphones(e) {
+        unsafe {
+            if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                any = true;
+                all &= v.GetMute().is_ok_and(|m| m.as_bool());
+            }
+        }
+    }
+    any.then_some(all)
+}
+fn set_mics(e: &IMMDeviceEnumerator, mute: bool) {
+    for d in microphones(e) {
+        unsafe {
+            if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                let _ = v.SetMute(mute, std::ptr::null());
+            }
+        }
+    }
+}
+
+/// Ring like the alarm clock of Windows, for a few seconds or until told to stop.
+pub fn ring(on: bool) {
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_PURGE};
+    let file = std::env::var_os("WINDIR").map(|w| std::path::PathBuf::from(w).join("Media").join("Alarm01.wav")).unwrap_or_default();
+    let path = HSTRING::from(file.to_string_lossy().as_ref());
+    let _ = unsafe {
+        if on {
+            PlaySoundW(&path, None, SND_FILENAME | SND_ASYNC)
+        } else {
+            PlaySoundW(None, None, SND_PURGE)
+        }
+    };
+}
+
 /// Runs until the sender is dropped.
 pub fn start(post: Post<Sound>) -> Sender<Cmd> {
     let (tx, rx) = channel();
@@ -220,9 +268,10 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
                 Cmd::Watch(w) => watch = *w,
                 Cmd::Ambient(on) => ambient = *on,
+                Cmd::MuteMicrophones(m) => set_mics(&e, *m),
                 _ => {}
             }
-            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
+            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), quiet: mics_quiet(&e), ..Default::default() };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());

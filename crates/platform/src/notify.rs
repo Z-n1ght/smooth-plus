@@ -47,12 +47,12 @@ pub fn activate(note: &Note) -> bool {
         let dir = std::env::var_os("LOCALAPPDATA")?;
         let db = Db::open(&Path::new(&dir).join(r"Microsoft\Windows\Notifications\wpndatabase.db"))?;
         let row = db
-            .rows(c"SELECT n.Payload, h.PrimaryId FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Id = ?1 ORDER BY n.ArrivalTime DESC LIMIT 1", note.id as i64)?
+            .rows(c"SELECT n.Payload, h.PrimaryId, n.Tag FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Id = ?1 ORDER BY n.ArrivalTime DESC LIMIT 1", note.id as i64)?
             .pop()?;
         if row.get(1)? != &note.aumid {
             return None;
         }
-        let arguments = smooth_core::toast::foreground_arguments(row.first()?)?;
+        let arguments = smooth_core::toast::activation_arguments(row.first()?, row.get(2).map_or("", String::as_str))?;
         let clsid = crate::apps::notification_activator(&note.aumid)?;
         unsafe {
             let callback: INotificationActivationCallback = CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER).ok()?;

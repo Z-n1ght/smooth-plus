@@ -119,7 +119,11 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let s = ui.spot(a, &whole.0, a.h.min(a.w) / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Tile(i)));
         s.detail = detail(st, i);
-        s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
+        s.take = match st.pill() {
+            Pill::Shot if i == Island::Pill => st.shot.map(|s| s.id),
+            Pill::Toast if i == Island::Pill => offered(st),
+            _ => None,
+        };
         // Without words on it, it says them when pointed at.
         s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
         if i == Island::Pill && a.w < size(st, sh, ctx, i).0 && (st.pill() != Pill::Toast || a.w < 160.0) {
@@ -194,7 +198,11 @@ fn detail(st: &State, i: Island) -> String {
     }
 }
 
-/// Islands that are one big button: what they are called and what they open.
+/// The downloaded file the pill tells about, in the list of what was copied.
+fn offered(st: &State) -> Option<u64> {
+    let To::File(p) = &st.toast.as_ref()?.to else { return None };
+    st.stash.items.iter().find(|i| matches!(&i.kind, smooth_core::stash::StashKind::Files(f) if f[..] == [p.clone()])).map(|i| i.id)
+}
 fn whole(st: &State, i: Island) -> Option<(String, Act)> {
     let w = |s: &'static str| {
         let action = match st.cfg.bar.widgets.actions.get(&i).copied().unwrap_or_default() {
@@ -211,8 +219,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 (
                     format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
                     match &t.to {
-                        To::Sender => Act::NoteOpen(t.note.id),
+                        To::Sender | To::Timer(_) => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
+                        To::File(p) if smooth_core::downloads::starts_something(p) => Act::Reveal(p.clone()),
+                        To::File(p) => Act::Url(p.clone()),
                         To::Update => Act::Open(What::Update),
                     },
                 )
@@ -221,6 +231,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
                 _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
             },
+            Pill::Hint => (st.hint.as_ref().map(|h| format!("{} {}", h.what, h.how).trim().to_string())?, Act::Toggle(What::Home)),
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
@@ -500,9 +511,14 @@ pub fn net_glyph(st: &State) -> char {
     }
 }
 pub fn volume_glyph(st: &State) -> char {
-    let s = &st.sound;
-    match (s.volume * 100.0) as u32 {
-        _ if s.muted => g::MUTE,
+    if st.sound.muted {
+        g::MUTE
+    } else {
+        loud(st.sound.volume)
+    }
+}
+pub fn loud(v: f32) -> char {
+    match (v * 100.0) as u32 {
         0 => g::VOLUME[0],
         1..=33 => g::VOLUME[1],
         34..=66 => g::VOLUME[2],
@@ -956,13 +972,15 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(8.0);
         }
         Pill::Toast => {
-            let Some(Toast { note: n, .. }) = &st.toast else { return };
+            let Some(Toast { note: n, to, .. }) = &st.toast else { return };
+            let file = if let To::File(p) = to { Some(p) } else { None };
             f.gap(16.0);
-            f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+            f.add(32.0, |ui, r| match (file, smooth_core::color::Color::parse(&n.body)) {
+                (Some(p), _) => ui.picture(&IconRef::File(p.clone()), r.center(32.0, 32.0)),
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
-                Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
-                None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
-                None => ui.p.icon(g::BELL, r, 20.0, c.dim),
+                (_, Some(picked)) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
+                _ if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
+                _ => ui.p.icon(g::BELL, r, 20.0, c.dim),
             });
             f.gap(13.0);
             let body = n.body.replace('\n', " · ");
@@ -972,11 +990,38 @@ fn pill(f: &mut Flow, st: &State) {
                 ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
                 ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
             });
+            if let Some(p) = file {
+                f.gap(8.0);
+                f.add(30.0, |ui, r| {
+                    ui.icon_button(r.center(28.0, 28.0), g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()));
+                });
+            }
+            if matches!(to, To::Timer(_)) {
+                let label = format!("+5 {}", tr("min"));
+                let w = f.sh.measure(&label, 13.0, 600, None).0.ceil() + 24.0;
+                f.add(w, |ui, r| {
+                    ui.button(r.center(w, 28.0), None, &label, Kind::Normal, Act::Snooze).label = tr("Five more minutes").into();
+                });
+                f.gap(6.0);
+            }
             f.gap(8.0);
             f.add(30.0, |ui, r| {
                 ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
             });
             f.gap(12.0);
+        }
+        Pill::Hint => {
+            let Some(Hint { glyph, what, how, .. }) = &st.hint else { return };
+            f.gap(16.0);
+            f.icon(*glyph, 16.0, c.dim);
+            f.gap(11.0);
+            let w = f.sh.measure(what, 13.5, 600, None).0.min(230.0).ceil() + 1.0;
+            f.add(w, |ui, r| ui.text(what, r, 13.5, 600, c.text));
+            if !how.is_empty() {
+                f.gap(8.0);
+                f.text(how, 12.5, 400, c.dim);
+            }
+            f.gap(18.0);
         }
         Pill::Shot => {
             let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };

@@ -220,6 +220,8 @@ pub struct App {
     pub game: bool,
     visible: bool,
     listening: bool,
+    /// Where the sound went when it was last heard of.
+    output: String,
     used: (String, i64),
     /// The last notification shown, and when.
     said: (String, Instant),
@@ -275,7 +277,7 @@ impl App {
         }
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
-        st.stash = store::load(&file("stash.json"));
+        st.stash = store::load_with(&file("stash.json"), os::vault::unseal);
         st.screen = store::load(&file("screen.json"));
         st.recent_apps = store::load(&file("recent-apps.json"));
         st.battery = power::battery();
@@ -336,6 +338,7 @@ impl App {
             game: false,
             visible: true,
             listening: false,
+            output: String::new(),
             used: (String::new(), util::now()),
             said: (String::new(), Instant::now()),
             failed: 0,
@@ -362,6 +365,8 @@ impl App {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
         }
+        a.st.all_dark = a.st.look.dark;
+        a.st.drives = os::drives::list();
         a.look();
         a.windows();
         a.load_snapshots();
@@ -374,6 +379,9 @@ impl App {
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
+        if a.st.cfg.alerts.downloads {
+            os::downloads::watch(a.link.post(Msg::Downloaded));
+        }
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.refresh_apps();
         a.wallpaper();
@@ -603,6 +611,8 @@ impl App {
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
+                self.st.drives = os::drives::list();
+                self.expire_clips();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
@@ -622,7 +632,12 @@ impl App {
             Tick::Pill => {
                 let now = Instant::now();
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
-                    self.st.toast = None;
+                    if let Some(Toast { to: To::Timer(_), .. }) = self.st.toast.take() {
+                        audio::ring(false);
+                    }
+                }
+                if self.st.hint.as_ref().is_some_and(|h| h.until <= now) {
+                    self.st.hint = None;
                 }
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
@@ -1062,6 +1077,13 @@ impl App {
                     st.sound = s;
                     self.dirty |= topic::SOUND;
                 }
+                // The first news only says how things are.
+                let there = std::mem::replace(&mut self.output, st.sound.device.clone());
+                let changed = st.sound.devices.iter().find(|d| !there.is_empty() && d.id != there && d.id == st.sound.device).map(|d| (d.headphones, d.name.clone()));
+                if let Some((headphones, name)) = changed {
+                    let glyph = if headphones { crate::ui::g::HEADPHONES } else { crate::ui::g::SPEAKER };
+                    self.hint(glyph, &name, "");
+                }
                 if sessions_changed && !self.covered.is_empty() {
                     self.after(Tick::Look, 80);
                 }
@@ -1124,6 +1146,29 @@ impl App {
                 self.dirty |= topic::STATS;
             }
             Msg::Copied(c) => self.copied(c),
+            Msg::Downloaded(d) => self.downloaded(d),
+            Msg::Ejected(name, ok) => {
+                if ok {
+                    st.drives.retain(|d| d.name != name);
+                    self.dirty |= topic::POWER;
+                } else {
+                    self.say(&tr("Could not eject {}").replace("{}", &name), tr("Something on it is still open"));
+                }
+            }
+            Msg::StartPins(found) => match found {
+                Some(list) if !list.is_empty() => {
+                    let mut p = crate::views::start::pins(&self.st);
+                    let apps: Vec<(&str, &str)> = self.st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+                    let resolved = smooth_core::tasks::mend(&list.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), &self.st.shortcuts, &apps);
+                    for id in resolved {
+                        p.set_pin(&id, true);
+                    }
+                    self.set(|c| c.bar.start_pins = Some(p));
+                    self.say(tr("The pins are in Start now"), "");
+                }
+                _ => self.say(tr("Windows does not tell what is pinned there"), ""),
+            },
+            Msg::Words(found) => self.words(found),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Snapshot(h, p) => {
@@ -1165,11 +1210,14 @@ impl App {
             Msg::Uninstalled(id, name, Ok(())) => {
                 st.apps.retain(|a| a.id != id);
                 st.icons.borrow_mut().remove(&id);
-                let start = st.cfg.bar.start_pins.clone().filter(|v| v.contains(&id));
+                let start = st.cfg.bar.start_pins.clone().filter(|p| p.contains(&id)).map(|mut p| {
+                    p.set_pin(&id, false);
+                    p
+                });
                 let bar = Some(st.pins().to_vec()).filter(|v| v.contains(&id));
                 if start.is_some() || bar.is_some() {
                     let without = |v: Vec<String>| v.into_iter().filter(|p| *p != id).collect::<Vec<_>>();
-                    let (start, bar) = (start.map(without), bar.map(without));
+                    let (start, bar) = (start, bar.map(without));
                     self.set(|c| {
                         c.bar.start_pins = start.or(c.bar.start_pins.take());
                         c.bar.pins = bar.or(c.bar.pins.take());
@@ -1457,7 +1505,9 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
-        if on && (g.win_key || g.alt_tab || g.media_keys || clips) {
+        let locks = self.st.cfg.bar.home_tile.changes;
+        keys::LOCKS.store(on && locks, Relaxed);
+        if on && (g.win_key || g.alt_tab || g.media_keys || clips || locks) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1523,7 +1573,11 @@ impl App {
         let st = &mut self.st;
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
-        let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
+        let bar = st.cfg.bar.pins.as_deref().map(mend);
+        let start = st.cfg.bar.start_pins.clone().map(|mut p| {
+            p.mend(|a| mend(&[a.to_string()]).into_iter().next().unwrap_or_else(|| a.to_string()));
+            p
+        });
         st.taskbar_pins = mend(&st.taskbar_pins);
         self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
     }
@@ -2058,7 +2112,7 @@ impl App {
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
         self.st.mixer = false;
-        let watch = matches!(w, What::Quick(Quick::Sound));
+        let watch = matches!(w, What::Quick(Quick::Sound)) || matches!(w, What::Home) && self.st.cfg.home.media && self.st.track.is_some();
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Start => {
@@ -2295,6 +2349,14 @@ impl App {
         }
     }
     /// A message of our own.
+    /// Show for a moment that something small has changed.
+    pub fn hint(&mut self, glyph: char, what: &str, how: &'static str) {
+        if self.st.cfg.bar.home_tile.changes {
+            self.st.volume_until = None;
+            self.st.hint = Some(Hint { glyph, what: what.into(), how, until: Instant::now() + Duration::from_millis(1800) });
+            self.dirty |= topic::PILL;
+        }
+    }
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
@@ -2548,11 +2610,22 @@ impl App {
 
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
-        unsafe {
-            let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+        if self.st.cfg.home.ring {
+            audio::ring(true);
+        } else {
+            let _ = unsafe { windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK) };
         }
-        let len = smooth_core::date::exact(t.total);
-        self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
+        let rest = if t.focus { self.st.cfg.home.break_minutes * 60 } else { 0 };
+        if rest > 0 {
+            self.st.timer = Some(Timer::new(rest, false));
+            self.say(tr("Focus is over"), &format!("{}: {}", tr("Break"), smooth_core::date::exact(rest)));
+        } else {
+            self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &smooth_core::date::exact(t.total));
+        }
+        if let Some(toast) = &mut self.st.toast {
+            // Long enough to come back to the desk.
+            (toast.to, toast.until) = (To::Timer(t.focus), toast.until.max(Instant::now() + Duration::from_secs(20)));
+        }
         self.dirty |= topic::TIMER;
     }
 
@@ -2633,9 +2706,15 @@ impl App {
             let g = &c.general;
             (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.bar.reserve_space, c.bar.hide)
         };
-        if g(&was) != g(&now) {
+        if g(&was) != g(&now) || was.bar.home_tile.changes != now.bar.home_tile.changes {
             self.take_over();
             self.look_around();
+        }
+        if was.alerts.downloads != now.alerts.downloads {
+            os::downloads::stop();
+            if now.alerts.downloads {
+                os::downloads::watch(self.link.post(Msg::Downloaded));
+            }
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
@@ -2715,7 +2794,7 @@ impl App {
             ok &= store::save(&file("events.json"), &st.own).is_ok();
         }
         if u.stash {
-            ok &= store::save(&file("stash.json"), &st.stash).is_ok();
+            ok &= serde_json::to_vec(&st.stash).is_ok_and(|b| store::write_atomic(&file("stash.json"), &os::vault::seal(b)).is_ok());
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();

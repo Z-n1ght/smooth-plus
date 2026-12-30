@@ -110,6 +110,22 @@ pub fn media_owner<'a>(source: &str, windows: impl Iterator<Item = (&'a str, &'a
     by_exe.all(|id| id == first).then_some(first)
 }
 
+/// Which program in the mixer is the one that plays? `apps` are (id, program), `place` the folder of its package. When more
+/// than one could be meant it is none, rather than turning down the wrong one.
+pub fn media_audio<'a>(source: &str, mixer: impl Iterator<Item = &'a str>, apps: impl Iterator<Item = (&'a str, &'a str)> + Clone, place: &str) -> Option<&'a str> {
+    if source.is_empty() {
+        return None;
+    }
+    let same = |s: &str| source.eq_ignore_ascii_case(s);
+    let file = source.rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("exe"));
+    let inside = |exe: &str| !place.is_empty() && exe.split_at_checked(place.len()).is_some_and(|(dir, rest)| dir.eq_ignore_ascii_case(place) && rest.starts_with('\\'));
+    let mut all = mixer
+        .filter(|exe| !exe.is_empty())
+        .filter(|exe| same(exe) || file && exe.rsplit('\\').next().is_some_and(same) || apps.clone().any(|(id, program)| same(id) && exe.eq_ignore_ascii_case(program)) || inside(exe));
+    let first = all.next()?;
+    all.next().is_none().then_some(first)
+}
+
 /// Something pinned to the Windows taskbar.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shortcut {

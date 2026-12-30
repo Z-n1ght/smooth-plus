@@ -15,15 +15,6 @@ const CARD: f32 = 198.0;
 const LINE: f32 = 34.0;
 pub const PIN_DRAG: &str = "start-pin:";
 
-pub fn swap_pins(pins: &mut [String], from: &str, to: &str) -> bool {
-    let (Some(a), Some(b)) = (pins.iter().position(|p| p == from), pins.iter().position(|p| p == to)) else { return false };
-    if a == b {
-        return false;
-    }
-    pins.swap(a, b);
-    true
-}
-
 pub fn sort_label(sort: StartSort) -> &'static str {
     tr(match sort {
         StartSort::Recommended => "Recommended",
@@ -33,12 +24,20 @@ pub fn sort_label(sort: StartSort) -> &'static str {
     })
 }
 
-/// What is pinned in Start: the user's choice, or else the taskbar's pins.
+/// The Start pins: the user's choice, or else the taskbar's pins.
+pub fn pins(st: &State) -> smooth_core::start::StartPins {
+    st.cfg.bar.start_pins.clone().unwrap_or_else(|| smooth_core::start::StartPins::from_bar(st.pins()))
+}
+/// All pinned app ids, including those inside folders.
 pub fn pinned(st: &State) -> Vec<String> {
-    match &st.cfg.bar.start_pins {
-        Some(p) => p.clone(),
-        None => st.pins().to_vec(),
-    }
+    pins(st)
+        .0
+        .iter()
+        .flat_map(|p| match p {
+            smooth_core::start::Pin::App(id) => vec![id.clone()],
+            smooth_core::start::Pin::Folder(f) => f.apps.clone(),
+        })
+        .collect()
 }
 /// An app Windows remembers running, matched to an entry of the all-apps list.
 fn opened_app(apps: &[smooth_platform::apps::App], key: &str) -> Option<usize> {
@@ -108,6 +107,11 @@ fn listed(st: &State) -> Vec<&smooth_platform::apps::App> {
     if !st.cfg.search.all_apps {
         return vec![];
     }
+    if st.cfg.search.apps_as == smooth_core::config::AppsAs::List {
+        let mut apps: Vec<_> = st.apps.iter().collect();
+        apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.id.cmp(&b.id)));
+        return apps;
+    }
     if st.cfg.search.start_sort == StartSort::Recommended {
         return arrange(&st.apps, &st.recent_apps, &st.opened_apps);
     }
@@ -145,12 +149,16 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         let top = if st.bar_search { 0.0 } else { 48.0 + 12.0 };
         return (800.0f32.min(ctx.w - 24.0), PAD + top + 58.0 + list + 12.0 + 20.0 + PAD);
     }
-    let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
+    let pins = pins(st).tiles(st.open_folder).map_or(1, |p| p.len()).div_ceil(COLS).clamp(1, 3) as f32;
     let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
     // Give app browsing up to 80% of the monitor height instead of stopping after 2.4 rows.
     // Keep a short menu when there are few apps; the remainder stays scrollable.
     let all = listed(st);
-    let apps = if all.is_empty() { 0.0 } else { 34.0 + (all.len().div_ceil(COLS) as f32).max(2.4) * TILE };
+    let apps = if all.is_empty() { 0.0 } else if st.cfg.search.apps_as == smooth_core::config::AppsAs::List {
+        34.0 + all.len() as f32 * 42.0
+    } else {
+        34.0 + (all.len().div_ceil(COLS) as f32).max(2.4) * TILE
+    };
     let list = 30.0 + pins * TILE + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
     let limit = (ctx.h * 0.8).min((ctx.h - 24.0).max(1.0));
     (640.0, (PAD + 48.0 + 12.0 + list + 10.0 + 40.0 + PAD).min(limit))
@@ -170,10 +178,12 @@ pub fn draw(ui: &mut Ui) {
     let mut foot = a.cut_bottom(40.0);
     a.cut_bottom(10.0);
     let all = listed(st);
+    let current = pins(st);
+    let top = current.tiles(st.open_folder).unwrap_or_default();
     let list = 30.0
-        + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
+        + top.len().div_ceil(COLS).max(1) as f32 * TILE
         + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if all.is_empty() { 0.0 } else { 34.0 + all.len().div_ceil(COLS) as f32 * TILE };
+        + if all.is_empty() { 0.0 } else if st.cfg.search.apps_as == smooth_core::config::AppsAs::List { 34.0 + all.len() as f32 * 42.0 } else { 34.0 + all.len().div_ceil(COLS) as f32 * TILE };
     ui.out.body = Some((a, list));
 
     let me = foot.cut_left(260.0);
@@ -229,14 +239,37 @@ pub fn body(ui: &mut Ui) {
     let mut a = ui.p.area();
     let mut head = a.cut_top(30.0);
     ui.icon_button(head.cut_right(30.0), g::MORE, tr("Arrange pinned apps"), Act::Open(What::Menu(Menu::StartPins))).tip = Some(tr("Hold and drag to swap pinned apps").into());
-    ui.text(tr("Pinned"), head.inset(6.0, 0.0), 13.0, 600, c.dim);
-    let pins = pinned(st);
-    if pins.is_empty() {
+    if let Some(folder) = st.open_folder {
+        ui.icon_button(head.cut_left(30.0), g::BACK, tr("Back"), Act::StartBack);
+        ui.text(st.cfg.bar.start_pins.as_ref().and_then(|p| p.folder(folder)).map_or(tr("Folder"), |f| f.name.as_str()), head.inset(6.0, 0.0), 13.0, 600, c.dim);
+    } else {
+        ui.text(tr("Pinned"), head.inset(6.0, 0.0), 13.0, 600, c.dim);
+    }
+    let pinset = pins(st);
+    let tiles = pinset.tiles(st.open_folder).unwrap_or_default();
+    if tiles.is_empty() {
         ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
     }
-    for row in pins.chunks(COLS) {
-        for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, id, true);
+    for row in tiles.chunks(COLS) {
+        for (item, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
+            match item {
+                smooth_core::start::Tile::App(id) => tile(ui, r, id, true),
+                smooth_core::start::Tile::Folder(id) => {
+                    let folder = pinset.folder(*id).expect("folder tile came from this pin set");
+                    let q = r.inset(4.0, 3.0);
+                    let key = format!("folder:{id}");
+                    let spot = ui.spot(q, &folder.name, 16.0, Act::StartOpen(*id));
+                    spot.alt = Act::Open(What::Menu(Menu::StartFolder(*id)));
+                    spot.drag = Some(format!("{PIN_DRAG}{key}"));
+                    let icons = folder.apps.iter().take(4).collect::<Vec<_>>();
+                    for (i, app) in icons.iter().enumerate() {
+                        let x = q.cx() - 18.0 + (i % 2) as f32 * 22.0;
+                        let y = q.y + 10.0 + (i / 2) as f32 * 22.0;
+                        ui.picture(&IconRef::App((*app).clone()), rect(x, y, 18.0, 18.0));
+                    }
+                    ui.center(&folder.name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, c.text);
+                }
+            }
         }
     }
     if recent(st) > 0 {
@@ -259,9 +292,24 @@ pub fn body(ui: &mut Ui) {
         ui.button(head.cut_right(142.0).inset(0.0, 2.0), Some(g::MORE), tr("Sort apps"), Kind::Normal, Act::Open(What::Menu(Menu::StartSort))).tip = Some(sort_label(st.cfg.search.start_sort).into());
         ui.text(tr("All apps"), head.inset(6.0, 0.0), 13.0, 600, c.dim);
     }
-    for row in all.chunks(COLS) {
-        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id, false);
+    if st.cfg.search.apps_as == smooth_core::config::AppsAs::List {
+        let mut last = None;
+        for app in all {
+            let letter = app.name.trim_start().chars().next().unwrap_or('#').to_uppercase().next().unwrap_or('#');
+            if last != Some(letter) {
+                last = Some(letter);
+                ui.text(&letter.to_string(), a.cut_top(24.0).inset(6.0, 0.0), 12.0, 600, c.accent);
+            }
+            let r = a.cut_top(42.0).inset(2.0, 1.0);
+            ui.spot(r, &app.name, 16.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
+            ui.picture(&IconRef::App(app.id.clone()), r.inset(8.0, 0.0).cut_left(32.0).center(26.0, 26.0));
+            ui.text(&app.name, r.inset(44.0, 0.0), 13.0, 500, c.text);
+        }
+    } else {
+        for row in all.chunks(COLS) {
+            for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
+                tile(ui, r, &app.id, false);
+            }
         }
     }
 }
@@ -384,7 +432,7 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         st.cfg.search.all_apps = true;
         st.cfg.search.recent = false;
-        st.cfg.bar.start_pins = Some(vec![]);
+        st.cfg.bar.start_pins = Some(smooth_core::start::StartPins::default());
         st.apps = (0..180).map(|i| app(&format!("app-{i}"), 0)).collect();
         st
     }
@@ -442,7 +490,7 @@ mod tests {
     fn sorting_all_apps_never_reorders_the_pins() {
         let mut st = example();
         st.apps = vec![app("zebra", 10), app("beta", 30), app("alpha", 20)];
-        st.cfg.bar.start_pins = Some(vec!["zebra".into(), "alpha".into()]);
+        st.cfg.bar.start_pins = Some(smooth_core::start::StartPins::from_bar(&["zebra".into(), "alpha".into()]));
         st.recent_apps = vec![("alpha".into(), 50)];
         st.opened_apps = vec![(r"C:\Apps\BETA.exe".into(), 100)];
         for (sort, expected) in [(StartSort::Name, ["alpha", "beta", "zebra"]), (StartSort::RecentlyInstalled, ["beta", "alpha", "zebra"]), (StartSort::RecentlyUsed, ["beta", "alpha", "zebra"])] {

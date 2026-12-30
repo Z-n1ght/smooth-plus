@@ -135,33 +135,73 @@ impl App {
                 self.set(|c| c.bar.pins = Some(v));
             }
             Act::StartPin(id, on) => {
-                let mut v = crate::views::start::pinned(&self.st);
-                v.retain(|p| *p != id);
-                if on {
-                    v.push(id);
-                }
-                self.set(|c| c.bar.start_pins = Some(v));
+                let mut p = crate::views::start::pins(&self.st);
+                p.set_pin(&id, on);
+                self.set(|c| c.bar.start_pins = Some(p));
             }
             Act::StartSwap(from, to) => {
-                let mut pins = crate::views::start::pinned(&self.st);
-                if crate::views::start::swap_pins(&mut pins, &from, &to) {
-                    self.set(|c| c.bar.start_pins = Some(pins));
+                let mut p = crate::views::start::pins(&self.st);
+                use smooth_core::start::Tile;
+                let changed = if from != to {
+                    // Dropping an app onto another makes a folder; onto a folder adds it there.
+                    if matches!(p.tile(&from), Some(Tile::App(_))) && matches!(p.tile(&to), Some(Tile::App(_) | Tile::Folder(_))) {
+                        p.group(&Tile::App(from.clone()), &p.tile(&to).unwrap(), &tr("New folder"))
+                    } else {
+                        let a = p.tiles(None).and_then(|t| t.iter().position(|t| t == &p.tile(&from).unwrap_or(Tile::App(from.clone()))));
+                        let b = p.tiles(None).and_then(|t| t.iter().position(|t| t == &p.tile(&to).unwrap_or(Tile::App(to.clone()))));
+                        match (a, b) {
+                            (Some(a), Some(b)) => p.shift(None, &p.tiles(None).unwrap()[a].clone(), b as isize - a as isize),
+                            _ => false,
+                        }
+                    }
+                } else {
+                    false
+                };
+                if changed {
+                    self.set(|c| c.bar.start_pins = Some(p));
                 }
             }
             Act::StartMove(id, by) => {
-                let pins = crate::views::start::pinned(&self.st);
-                if let Some(index) = pins.iter().position(|p| p == &id) {
-                    let next = index as i64 + i64::from(by);
-                    if next >= 0 && (next as usize) < pins.len() {
-                        self.act(Act::StartSwap(id, pins[next as usize].clone()), at);
-                    }
+                let mut p = crate::views::start::pins(&self.st);
+                let tile = p.tile(&id).unwrap_or(smooth_core::start::Tile::App(id));
+                if p.shift(None, &tile, i64::from(by) as isize) {
+                    self.set(|c| c.bar.start_pins = Some(p));
                 }
             }
             Act::StartSortPins => {
-                let mut pins = crate::views::start::pinned(&self.st);
-                pins.sort_by_cached_key(|id| (self.st.app_name(id).to_lowercase(), id.clone()));
-                self.set(|c| c.bar.start_pins = Some(pins));
+                let mut p = crate::views::start::pins(&self.st);
+                p.sort_top(&self.st.apps.iter().map(|a| (a.id.as_str(), a.name.as_str())).collect::<std::collections::HashMap<_, _>>());
+                self.set(|c| c.bar.start_pins = Some(p));
             }
+            Act::StartOpen(id) => {
+                self.st.open_folder = match self.st.open_folder {
+                    Some(open) if open == id => None,
+                    _ => Some(id),
+                };
+                self.dirty |= topic::VIEW;
+            }
+            Act::StartBack => {
+                self.st.open_folder = None;
+                self.dirty |= topic::VIEW;
+            }
+            Act::StartUngroup(id) => {
+                let mut p = crate::views::start::pins(&self.st);
+                p.ungroup(id);
+                self.st.open_folder = None;
+                self.set(|c| c.bar.start_pins = Some(p));
+            }
+            Act::StartRename(id) => {
+                let name = crate::views::start::pins(&self.st).folder(id).map(|f| f.name.clone()).unwrap_or_default();
+                self.st.start_rename = Some(id);
+                self.st.drafts.insert(Field::FolderName, TextBox::new(&name));
+                self.set_field(Some(Field::FolderName));
+            }
+            Act::StartRemoveFromFolder(folder, app) => {
+                let mut p = crate::views::start::pins(&self.st);
+                p.move_out(folder, &app);
+                self.set(|c| c.bar.start_pins = Some(p));
+            }
+            Act::WinX => self.open_menu(What::Menu(Menu::WinX), at.monitor, at.x, at.y),
             Act::Uninstall(id) => {
                 self.expect();
                 self.close(false);
@@ -246,6 +286,14 @@ impl App {
                 self.cancel(Tick::Second);
                 self.dirty |= topic::TIMER;
             }
+            Act::Snooze => {
+                if let Some(Toast { to: To::Timer(focus), .. }) = self.st.toast {
+                    audio::ring(false);
+                    self.st.toast = None;
+                    self.timer(5 * 60, focus);
+                    self.dirty |= topic::NOTES;
+                }
+            }
 
             Act::Tab(t) => {
                 self.set_field(None);
@@ -254,6 +302,10 @@ impl App {
             }
             Act::Paste(id) => self.paste(id),
             Act::StashCopy(id) => self.copy_item(id),
+            Act::Words(path) => {
+                self.close(true);
+                jobs::words(&self.link, path);
+            }
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
             Act::StashPin(id) => {
@@ -336,7 +388,7 @@ impl App {
             }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
-                    if self.copy(&c.digits) {
+                    if self.copy_code(&c.digits) {
                         self.st.code = Some(Code { copied: true, until: Instant::now() + Duration::from_millis(1800), ..c });
                         self.dirty |= topic::PILL;
                     }
@@ -515,13 +567,17 @@ impl App {
                         // Let only the tooltip repaint; keep the target popup in the picture.
                         std::thread::sleep(Duration::from_millis(40));
                     }
+                    smooth_platform::vault::lend(&u);
                     util::open(&u);
                 });
             }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);
-                util::thread("open", move || util::reveal(&p));
+                util::thread("open", move || {
+                    smooth_platform::vault::lend(&p);
+                    util::reveal(&p);
+                });
             }
             Act::Copy(t) => {
                 if self.copy(&t) {
@@ -566,6 +622,53 @@ impl App {
                     crate::update::fetch(&self.link, r, self.run.trial);
                 }
             }
+            Act::Eject(letter) => {
+                if let Some(d) = self.st.drives.iter().find(|d| d.letter == letter).cloned() {
+                    let link = self.link.clone();
+                    util::thread("eject", move || {
+                        let ok = smooth_platform::drives::eject(&d);
+                        link.send(jobs::Msg::Ejected(d.name.clone(), ok));
+                    });
+                }
+            }
+            Act::Airplane(on) => {
+                self.st.net.airplane = Some(on);
+                if on {
+                    for x in [&mut self.st.net.wifi, &mut self.st.net.bluetooth] {
+                        *x = x.map(|_| false);
+                    }
+                }
+                let _ = self.to.net.send(net::Cmd::Airplane(on));
+                self.dirty |= topic::NET;
+            }
+            Act::Hotspot(on) => {
+                self.st.net.hotspot = Some(on);
+                let _ = self.to.net.send(net::Cmd::Hotspot(on));
+                self.dirty |= topic::NET;
+            }
+            Act::Vpn(name, on) => {
+                let _ = self.to.net.send(net::Cmd::Vpn(name, on));
+            }
+            Act::AllDark(on) => {
+                self.st.all_dark = on;
+                util::thread("dark mode", move || smooth_platform::util::set_all_dark(on));
+                self.dirty |= topic::POWER;
+            }
+            Act::Quiet(on) => {
+                self.st.sound.quiet = Some(on);
+                let _ = self.to.audio.send(audio::Cmd::MuteMicrophones(on));
+                self.dirty |= topic::SOUND;
+            }
+            Act::Forget(ssid) => {
+                self.st.wifi_forget = None;
+                let _ = self.to.net.send(net::Cmd::Forget(ssid));
+                self.dirty |= topic::VIEW;
+            }
+            Act::AskForget(ssid) => {
+                self.st.wifi_forget = ssid;
+                self.dirty |= topic::VIEW;
+            }
+            Act::TakeStartPins => jobs::start_pins(&self.link),
             Act::ColorPicker => {
                 self.close(false);
                 crate::pick::colour(&self.link);
@@ -658,7 +761,7 @@ impl App {
         });
     }
     fn timer(&mut self, secs: i64, focus: bool) {
-        self.st.timer = Some(Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs.max(1) as u64), paused: None, focus });
+        self.st.timer = Some(Timer::new(secs, focus));
         self.cancel(Tick::Second);
         self.dirty |= topic::TIMER;
         if self.panel() == Some(&What::Start) {
@@ -676,7 +779,9 @@ impl App {
             self.st.notes.retain(|n| n.id != id);
         }
         if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
-            self.st.toast = None;
+            if let Some(Toast { to: To::Timer(_), .. }) = self.st.toast.take() {
+                audio::ring(false);
+            }
         }
         self.dirty |= topic::NOTES | topic::APPS;
     }
@@ -698,6 +803,9 @@ impl App {
             return true;
         }
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
+    }
+    fn copy_code(&self, t: &str) -> bool {
+        self.run.hands_off || clipboard::write_secret(self.link_host(), t)
     }
     fn todos_changed(&mut self) {
         self.unsaved.todos = true;
@@ -858,6 +966,15 @@ impl App {
             Field::Name => self.set(|c| c.general.name = t),
             Field::HomeText => self.set(|c| c.bar.home_tile.text = t.chars().take(80).collect()),
             Field::Alias | Field::BadgeColor | Field::FolderName => {
+                if f == Field::FolderName {
+                    if let Some(id) = self.st.start_rename.take() {
+                        let mut p = crate::views::start::pins(&self.st);
+                        p.rename(id, &t);
+                        self.set(|c| c.bar.start_pins = Some(p));
+                        self.st.drafts.remove(&f);
+                        return;
+                    }
+                }
                 let Some(key) = self.st.editing_button.clone() else { return };
                 if f == Field::BadgeColor && !t.is_empty() && smooth_core::color::Color::parse(&t).is_none() {
                     self.say(tr("Colour"), tr("Enter a colour like #83ABFF."));

@@ -59,6 +59,7 @@ pub enum Quick {
     Bluetooth,
     Sound,
     Power,
+    Vpn,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,12 +71,16 @@ pub enum Menu {
     StartApp(String),
     StartSort,
     StartPins,
+    StartFolder(u32),
+    /// The tools of Windows, from Win+X.
+    WinX,
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
     Bar,
     Tile(Island),
     Network,
+    ForgetWifi(String),
     Volume,
     Battery,
     Clock,
@@ -83,6 +88,8 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    /// The question before a page of the settings starts over, or with About all of them.
+    Reset(Page),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +103,7 @@ pub enum Page {
     SystemTray,
     Home,
     Search,
+    Quick,
     Alerts,
     Keys,
     Ai,
@@ -104,7 +112,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 15] = [
+    pub const ALL: [Page; 16] = [
         Page::General,
         Page::Look,
         Page::Bar,
@@ -114,6 +122,7 @@ impl Page {
         Page::Context,
         Page::Home,
         Page::Search,
+        Page::Quick,
         Page::Alerts,
         Page::Keys,
         Page::Ai,
@@ -206,6 +215,22 @@ pub enum Act {
     StartSwap(String, String),
     StartMove(String, i32),
     StartSortPins,
+    StartOpen(u32),
+    StartBack,
+    StartUngroup(u32),
+    StartRename(u32),
+    StartRemoveFromFolder(u32, String),
+    WinX,
+    Eject(char),
+    Airplane(bool),
+    Hotspot(bool),
+    Vpn(String, bool),
+    AllDark(bool),
+    Quiet(bool),
+    Forget(String),
+    AskForget(Option<String>),
+    /// Copy the pinned apps of the Windows Start menu here, once.
+    TakeStartPins,
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
@@ -223,6 +248,8 @@ pub enum Act {
     Focus,
     TimerPause,
     TimerStop,
+    /// Go on for five more minutes with what is over.
+    Snooze,
     Tab(Tab),
     /// Copy it and put it where the user was writing.
     Paste(u64),
@@ -230,6 +257,8 @@ pub enum Act {
     StashPin(u64),
     StashDelete(u64),
     StashClear,
+    /// Copy the words in a picture.
+    Words(String),
     Sort(Sort),
     /// Draw on a picture.
     Edit(String),
@@ -321,6 +350,9 @@ pub struct Timer {
     pub focus: bool,
 }
 impl Timer {
+    pub fn new(secs: i64, focus: bool) -> Timer {
+        Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs.max(1) as u64), paused: None, focus }
+    }
     pub fn left(&self) -> Duration {
         self.paused.unwrap_or_else(|| self.ends.saturating_duration_since(Instant::now()))
     }
@@ -340,7 +372,11 @@ pub enum To {
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    /// A file that was downloaded.
+    File(String),
     Update,
+    /// A timer that is over; whether it was one to focus.
+    Timer(bool),
 }
 
 /// What is known about new versions.
@@ -389,12 +425,22 @@ pub struct Shot {
     pub away: bool,
 }
 
+/// Something small that has just changed: a sign, what it is, and how it is now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hint {
+    pub glyph: char,
+    pub what: String,
+    pub how: &'static str,
+    pub until: Instant,
+}
 /// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
     Volume,
+    /// Something small that has just changed.
+    Hint,
     Toast,
     Shot,
     Code,
@@ -467,6 +513,16 @@ pub struct State {
     pub notes: Vec<os::notify::Note>,
     /// Start pin being dragged and the candidate swap target; never written until drop.
     pub start_drag: Option<(String, Option<String>)>,
+    /// Which Start folder is open, when one is.
+    pub open_folder: Option<u32>,
+    /// The Start folder whose name is being typed, if any.
+    pub start_rename: Option<u32>,
+    /// Removable drives shown in Quick settings.
+    pub drives: Vec<os::drives::Drive>,
+    /// Dark mode of Windows as the user asked for it.
+    pub all_dark: bool,
+    /// Wi-Fi network that was asked about forgetting.
+    pub wifi_forget: Option<String>,
     /// Tray balloons are not necessarily recorded in Windows' notification database.
     pub balloon_notes: Vec<(os::notify::Note, os::tray::Icon)>,
     balloon_latest: HashMap<(isize, u32), u32>,
@@ -480,6 +536,7 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    pub hint: Option<Hint>,
     pub tray: Vec<os::tray::Icon>,
     pub tray_alerts: HashMap<String, Instant>,
 
@@ -592,6 +649,11 @@ impl State {
             top: vec![],
             notes: vec![],
             start_drag: None,
+            open_folder: None,
+            start_rename: None,
+            drives: Vec::new(),
+            all_dark: false,
+            wifi_forget: None,
             balloon_notes: vec![],
             balloon_latest: HashMap::new(),
             next_balloon_id: u32::MAX,
@@ -601,6 +663,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            hint: None,
             tray: vec![],
             tray_alerts: HashMap::new(),
             weather: None,
@@ -901,6 +964,8 @@ impl State {
             } else {
                 Pill::Idle
             }
+        } else if self.hint.as_ref().is_some_and(|h| h.until > now) {
+            Pill::Hint
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot

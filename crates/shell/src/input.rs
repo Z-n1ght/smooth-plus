@@ -1003,7 +1003,7 @@ impl App {
             }
             Slide::App(exe) => {
                 for x in self.st.sound.sessions.iter_mut().filter(|x| x.exe == *exe) {
-                    x.volume = v;
+                    (x.volume, x.muted) = (v, false);
                 }
                 let _ = self.to.audio.send(audio::Cmd::Session(exe.clone(), v));
                 self.dirty |= topic::SOUND;
@@ -1816,6 +1816,11 @@ impl App {
             }
             Key::VolumeUp => self.volume(2),
             Key::VolumeDown => self.volume(-2),
+            Key::Lock(num, on) => self.hint(crate::ui::g::KEYBOARD, if num { "Num Lock" } else { "Caps Lock" }, if on { tr("On") } else { tr("Off") }),
+            Key::System => {
+                let at = crate::acts::At { monitor: self.screens.first().map_or(0, |s| s.m.id), slot: Slot::Bar(Island::Status), from: Rect::default(), x: 0.0, y: 0.0 };
+                self.act(Act::WinX, at);
+            }
             Key::Mute => {
                 let _ = self.to.audio.send(audio::Cmd::ToggleMute);
                 self.st.sound.muted ^= true;

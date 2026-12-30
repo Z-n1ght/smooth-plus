@@ -36,6 +36,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::SystemTray => (g::BELL, tr("System tray")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
+        Page::Quick => (g::SETTINGS, tr("Quick settings")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
@@ -420,10 +421,100 @@ fn order_rows(l: &mut List) {
     }
 }
 
+/// The keys whose settings are on a page.
+fn keys_of(p: Page) -> &'static [&'static str] {
+    match p {
+        Page::General => &[
+            "general.language",
+            "general.size",
+            "general.clock",
+            "general.week_starts_monday",
+            "general.replace_taskbar",
+            "games.step_aside",
+            "context.presentation",
+        ],
+        Page::Look => &[
+            "look.theme",
+            "look.glass",
+            "look.surfaces",
+            "look.tint",
+            "look.accent",
+            "look.font",
+            "look.style",
+            "look.speed",
+            "look.panel_ms",
+            "look.marquee",
+            "look.album_colour",
+        ],
+        Page::Bar => &[
+            "bar.edge",
+            "bar.alignment",
+            "bar.center_apps",
+            "bar.spacing",
+            "bar.geometry",
+            "bar.home_tile",
+            "bar.compact_widgets",
+            "bar.lock_order",
+            "bar.order",
+            "bar.hidden_widgets",
+            "bar.all_screens",
+            "bar.apps_on",
+            "bar.floating_panels",
+            "bar.hide",
+            "bar.reserve_space",
+            "bar.icon_size",
+            "bar.magnify",
+            "bar.middle_click_closes",
+            "bar.labels",
+            "bar.search_box",
+            "bar.media_after_search",
+            "bar.disk",
+        ],
+        Page::Apps => &["bar.grouping", "bar.buttons"],
+        Page::Widgets => &["bar.widgets"],
+        Page::Context => &["context"],
+        Page::SystemTray => &[
+            "tray.icon_size", "tray.icon_gap", "tray.rows", "tray.arrow_last", "tray.attention_seconds", "tray.max_pins", "tray.volume_step", "tray.corner",
+            "tray.date", "tray.second_zone", "tray.utc_offset", "tray.align_right", "tray.chevron", "tray.columns", "tray.language", "tray.touch_keyboard",
+            "tray.network", "tray.network_on_bar", "tray.volume", "tray.battery", "tray.battery_percent", "tray.privacy", "tray.clock", "tray.two_rows",
+            "tray.seconds", "tray.bell", "tray.show_desktop",
+        ],
+        Page::Home => &[
+            "home.media", "home.timer", "home.stash", "home.todo", "home.notifications", "home.calendar", "home.focus_minutes", "bar.home_tile",
+        ],
+        Page::Search => &[
+            "search.engine", "search.files", "search.recent", "search.all_apps", "search.start_sort", "search.settings",
+        ],
+        Page::Quick => &["quick.tiles"],
+        Page::Alerts => &["alerts.do_not_disturb", "alerts.in_pill", "alerts.codes", "alerts.seconds", "alerts.agents", "alerts.shots", "alerts.downloads"],
+        Page::Keys => &["general.win_key", "general.alt_tab", "general.media_keys", "general.clips_key"],
+        Page::Ai => &["ai.t3", "ai.codex", "ai.number", "ai.count", "ai.detail", "ai.warn"],
+        Page::Feeds => &["weather.units"],
+        Page::Privacy => &["feeds.clipboard", "feeds.forget_days"],
+        Page::About => &["general.updates"],
+    }
+}
+/// What starts over with a page and what that is called. With About it is everything that is on a page.
+pub fn reset(p: Page) -> (&'static str, Vec<&'static str>) {
+    match p {
+        Page::About => (tr("Reset all settings"), Page::ALL.into_iter().flat_map(keys_of).copied().collect()),
+        p => (tr("Reset this page"), keys_of(p).into()),
+    }
+}
+
 fn rows(l: &mut List, p: Page) {
     if find::active(l.ui.st) {
         return find::rows(l);
     }
+    page_rows(l, p);
+    let (what, keys) = reset(p);
+    let cfg = &l.ui.st.cfg;
+    if cfg.reset(&keys) != *cfg {
+        l.a = l.a.cut_top(8.0);
+        l.button(what, tr("What you pinned, hid or named stays"), tr("Reset"), Act::Open(What::Menu(Menu::Reset(p))));
+    }
+}
+fn page_rows(l: &mut List, p: Page) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     match p {
@@ -622,6 +713,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Timer and focus"), "", tile.timer, |c| c.bar.home_tile.timer ^= true);
             l.toggle(tr("Upcoming events"), "", tile.events, |c| c.bar.home_tile.events ^= true);
             l.toggle("T3 Code", "", tile.agents, |c| c.bar.home_tile.agents ^= true);
+            l.toggle(tr("Small changes"), tr("Caps Lock, Num Lock and another sound output show for a moment"), tile.changes, |c| c.bar.home_tile.changes ^= true);
             l.section(tr("What the pill opens"));
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
@@ -629,8 +721,11 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
             l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
             l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
-            l.section(tr("Focus"));
-            l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
+            l.section(tr("Timer and focus"));
+            l.toggle(tr("Ring when the time is up"), "", cfg.home.ring, |c| c.home.ring ^= true);
+            l.pick(tr("Quick timers"), tr("Minutes"), picks!(cfg.home.timers, home.timers; "3 – 10" => [3, 10], "5 – 15" => [5, 15], "10 – 30" => [10, 30], "20 – 60" => [20, 60]));
+            l.pick(tr("Focus"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
+            l.pick(tr("Break after focus"), tr("Starts by itself"), picks!(cfg.home.break_minutes, home.break_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15));
         }
         Page::Search => {
             l.section(tr("Search"));
@@ -656,8 +751,34 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            l.pick(tr("App view"), "", picks!(cfg.search.apps_as, search.apps_as; tr("Grid") => AppsAs::Grid, tr("A–Z list") => AppsAs::List));
             l.section(tr("Good to know"));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
+        }
+        Page::Quick => {
+            l.section(tr("Quick settings tiles"));
+            for t in smooth_core::config::QuickTile::ALL {
+                let label = match t {
+                    QuickTile::Quiet => tr("Quiet"),
+                    QuickTile::Focus => tr("Focus"),
+                    QuickTile::Theme => tr("Theme"),
+                    QuickTile::Screenshot => tr("Screenshot"),
+                    QuickTile::ColorPicker => tr("Colour picker"),
+                    QuickTile::NightLight => tr("Night light"),
+                    QuickTile::Cast => tr("Cast"),
+                    QuickTile::Accessibility => tr("Accessibility"),
+                    QuickTile::DarkMode => tr("System dark mode"),
+                    QuickTile::Airplane => tr("Airplane mode"),
+                    QuickTile::Hotspot => tr("Mobile hotspot"),
+                    QuickTile::Vpn => tr("VPN"),
+                    QuickTile::BatterySaver => tr("Battery saver"),
+                    QuickTile::Microphones => tr("Microphone mute"),
+                    QuickTile::Project => tr("Project"),
+                };
+                let t = *t;
+                let on = cfg.quick.tiles.contains(&t);
+                l.switch(label, "", on, Act::Set(Rc::new(move |c| c.quick.toggle(t))));
+            }
         }
         Page::Alerts => {
             l.section(tr("Notifications"));
@@ -666,6 +787,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            l.toggle(tr("Downloads"), tr("A file waits in the pill once it is complete, to be opened or dragged away"), cfg.alerts.downloads, |c| c.alerts.downloads ^= true);
             l.section("T3 Code");
             l.pick(
                 tr("Agents"),
@@ -805,6 +927,8 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. Login codes are forgotten when Smooth Plus closes, unless you pin one."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+            // Things can also be dragged there while copying is not remembered.
+            l.pick(tr("Forget copied things after"), tr("What you keep stays"), picks!(cfg.feeds.forget_days, feeds.forget_days; tr("Never") => 0, tr("1 day") => 1, tr("1 week") => 7, tr("1 month") => 30));
             l.section(tr("What goes online"));
             if cfg!(feature = "msi") {
                 l.note(tr("Optional online features include weather, calendars, GitHub activity, web searches and custom usage limits."));

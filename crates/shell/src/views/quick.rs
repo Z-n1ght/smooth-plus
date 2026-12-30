@@ -81,16 +81,17 @@ fn main_height(st: &State, ctx: Ctx) -> f32 {
     let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
     let rows = if show_grid(st, ctx) { tray(st).len().div_ceil(TRAY_COLS).min(2) } else { 0 };
     let icons = if rows > 0 { 28.0 + rows as f32 * 42.0 + 8.0 } else { 0.0 };
-    PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 152.0 + icons + 36.0
+    PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 194.0 + icons + 36.0
 }
 
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
         Quick::Main => main_height(st, ctx),
         Quick::Wifi | Quick::Bluetooth => 440.0,
+        Quick::Vpn => (PAD * 2.0 + 48.0 + 44.0 + st.net.vpns.len().max(1) as f32 * 48.0).min(500.0),
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
-        Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
+        Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + if st.drives.is_empty() { 0.0 } else { 36.0 + st.drives.len() as f32 * 42.0 } + 44.0,
     };
     (W, h.min(ctx.h - 24.0))
 }
@@ -125,6 +126,15 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)));
         }
         Quick::Power => power(ui, a),
+        Quick::Vpn => {
+            let mut a = a;
+            head(ui, &mut a, tr("VPN"), None);
+            if ui.st.net.vpns.is_empty() {
+                ui.empty(a, g::SHIELD, tr("No VPN connections"), "");
+            } else {
+                ui.out.body = Some((a, ui.st.net.vpns.len() as f32 * 48.0));
+            }
+        }
     }
 }
 
@@ -243,7 +253,7 @@ fn main(ui: &mut Ui, mut a: Rect, scrolled: bool) {
     toggle.tip = Some(label.into());
 
     // Use the tile area so the volume control and the tray stay under the pointer.
-    let mut tiles = a.cut_top(152.0_f32.min((a.h - 36.0).max(0.0)));
+    let mut tiles = a.cut_top(194.0_f32.min((a.h - 36.0).max(0.0)));
     if st.mixer {
         ui.text(label, tiles.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
         tiles.cut_bottom(12.0);
@@ -299,27 +309,35 @@ fn main(ui: &mut Ui, mut a: Rect, scrolled: bool) {
 fn shortcuts(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let focus = st.timer.as_ref().is_some_and(|t| t.focus);
-    let tiles: [(char, &str, Option<bool>, Act); 8] = [
-        (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
-        (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
-        (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
+    let available: [(smooth_core::config::QuickTile, char, &str, Option<bool>, Act); 15] = [
+        (smooth_core::config::QuickTile::Quiet, g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
+        (smooth_core::config::QuickTile::Focus, g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
+        (smooth_core::config::QuickTile::Theme, g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
             let dark = c.dark;
             Act::Set(Rc::new(move |c| c.look.theme = if dark { smooth_core::config::Theme::Light } else { smooth_core::config::Theme::Dark }))
         }),
-        (g::PICTURE, tr("Screenshot"), None, Act::Url("ms-screenclip:".into())),
-        (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
-        (g::NIGHT, tr("Night light"), smooth_platform::night_light::active(), Act::NightLight),
-        (g::CAST, tr("Cast"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
-        (g::ACCESS, tr("Accessibility"), None, Act::Url("ms-settings:easeofaccess".into())),
+        (smooth_core::config::QuickTile::Screenshot, g::PICTURE, tr("Screenshot"), None, Act::Url("ms-screenclip:".into())),
+        (smooth_core::config::QuickTile::ColorPicker, g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
+        (smooth_core::config::QuickTile::NightLight, g::NIGHT, tr("Night light"), smooth_platform::night_light::active(), Act::NightLight),
+        (smooth_core::config::QuickTile::Cast, g::CAST, tr("Cast"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
+        (smooth_core::config::QuickTile::Accessibility, g::ACCESS, tr("Accessibility"), None, Act::Url("ms-settings:easeofaccess".into())),
+        (smooth_core::config::QuickTile::DarkMode, g::BRUSH, tr("Dark mode"), Some(st.all_dark), Act::AllDark(!st.all_dark)),
+        (smooth_core::config::QuickTile::Airplane, g::WIFI[0], tr("Airplane"), st.net.airplane, Act::Airplane(!st.net.airplane.unwrap_or(false))),
+        (smooth_core::config::QuickTile::Hotspot, g::WIFI[0], tr("Hotspot"), st.net.hotspot, Act::Hotspot(!st.net.hotspot.unwrap_or(false))),
+        (smooth_core::config::QuickTile::Vpn, g::SHIELD, tr("VPN"), Some(st.net.vpns.iter().any(|v| v.connected)), Act::Open(What::Quick(Quick::Vpn))),
+        (smooth_core::config::QuickTile::BatterySaver, g::LEAF, tr("Battery saver"), Some(st.battery.is_some_and(|b| b.saver)), Act::Url("ms-settings:batterysaver".into())),
+        (smooth_core::config::QuickTile::Microphones, g::MIC, tr("Microphone mute"), st.sound.quiet, Act::Quiet(!st.sound.quiet.unwrap_or(false))),
+        (smooth_core::config::QuickTile::Project, g::SCREEN, tr("Project"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
     ];
+    let tiles: Vec<_> = available.into_iter().filter(|(t, ..)| st.cfg.quick.tiles.contains(t)).map(|(_, glyph, label, on, act)| (glyph, label, on, act)).collect();
     let mut it = tiles.into_iter();
-    for _ in 0..2 {
-        for r in a.cut_top(66.0).columns(4, 8.0) {
+    for _ in 0..3 {
+        for r in a.cut_top(58.0).columns(5, 6.0) {
             if let Some((gl, l, on, act)) = it.next() {
                 small(ui, r, gl, l, on, act);
             }
         }
-        a.cut_top(8.0);
+        a.cut_top(6.0);
     }
 }
 
@@ -392,6 +410,14 @@ fn power(ui: &mut Ui, mut a: Rect) {
         let r = a.cut_top(42.0).inset(0.0, 2.0);
         choice(ui, r, &p.name, p.active, Act::Plan(p.id));
     }
+    if !st.drives.is_empty() {
+        ui.text(tr("Removable drives"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+        for drive in &st.drives {
+            let mut r = a.cut_top(42.0).inset(0.0, 2.0);
+            ui.text(&drive.name, r.inset(12.0, 0.0), 12.5, 500, c.text);
+            ui.button(r.cut_right(86.0), None, tr("Eject"), Kind::Normal, Act::Eject(drive.letter));
+        }
+    }
     a.cut_top(8.0);
     ui.button(a.cut_top(36.0), None, tr("Power settings"), Kind::Normal, Act::Url("ms-settings:powersleep".into()));
 }
@@ -446,10 +472,18 @@ pub fn body(ui: &mut Ui, q: Quick) {
             }
         }
         Quick::Wifi => {
+            if let Some(ssid) = &st.wifi_forget {
+                let r = a.cut_top(40.0).inset(0.0, 2.0);
+                ui.text(&format!("{} “{ssid}”?", tr("Forget")), r, 12.5, 500, c.text);
+                ui.button(a.cut_top(40.0), None, tr("Forget network"), Kind::Normal, Act::Forget(ssid.clone()));
+                ui.button(a.cut_top(36.0), None, tr("Cancel"), Kind::Normal, Act::AskForget(None));
+            }
             for w in &st.net.networks {
                 let r = a.cut_top(48.0).inset(0.0, 2.0);
                 let ask = w.secure && !w.known;
-                ui.spot(r, &w.ssid, 12.0, if w.connected { Act::Disconnect } else { Act::Connect(w.ssid.clone(), ask) }).role = Role::Radio(w.connected);
+                let spot = ui.spot(r, &w.ssid, 12.0, if w.connected { Act::Disconnect } else { Act::Connect(w.ssid.clone(), ask) });
+                spot.role = Role::Radio(w.connected);
+                spot.alt = Act::Open(What::Menu(Menu::ForgetWifi(w.ssid.clone())));
                 let mut r = r.inset(12.0, 0.0);
                 ui.p.icon(g::WIFI[(w.signal as usize / 25).clamp(1, 4)], r.cut_left(20.0), 16.0, if w.connected { c.accent } else { c.text });
                 r.cut_left(12.0);
@@ -483,6 +517,15 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 }
                 ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
                 ui.text(if d.connected { tr("Connected") } else { tr("Paired") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+            }
+        }
+        Quick::Vpn => {
+            for vpn in &st.net.vpns {
+                let r = a.cut_top(48.0).inset(0.0, 2.0);
+                let on = vpn.connected;
+                ui.spot(r, &vpn.name, 12.0, Act::Vpn(vpn.name.clone(), !on)).role = Role::Toggle(on);
+                ui.p.icon(g::SHIELD, r.inset(12.0, 0.0).cut_left(20.0), 15.0, if on { c.accent } else { c.dim });
+                ui.text(&vpn.name, r.inset(44.0, 0.0), 13.0, 500, c.text);
             }
         }
         Quick::Sound => {

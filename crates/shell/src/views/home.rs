@@ -178,7 +178,12 @@ pub(super) fn media(ui: &mut Ui, r: Rect) {
     let mut keys = a.cut_bottom(32.0);
     let now = t.now();
     if t.duration > 0.0 {
-        let line = rect(a.x, a.y + 3.0, a.w, 14.0);
+        let whole = countdown(t.duration as i64);
+        let w = ui.p.measure(&whole, 11.5, 400) + 10.0;
+        let mut row = rect(a.x, a.y + 3.0, a.w, 14.0);
+        ui.text(&countdown(now as i64), row.cut_left(w), 11.5, 400, c.dim);
+        ui.right(&whole, row.cut_right(w), 11.5, 400, c.dim);
+        let line = row;
         let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
         let v = (now / t.duration) as f32;
         ui.p.fill(bar, 2.0, c.track);
@@ -190,12 +195,39 @@ pub(super) fn media(ui: &mut Ui, r: Rect) {
             s.glow = None;
             s.value = v;
         }
-        let w = 56.0;
-        ui.text(&countdown(now as i64), keys.cut_left(w), 11.5, 400, c.dim);
-        ui.right(&countdown(t.duration as i64), keys.cut_right(w), 11.5, 400, c.dim);
     }
     use smooth_platform::media::Cmd;
-    transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+    transport_keys(ui, keys.cut_left(128.0), t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+    keys.cut_left(18.0);
+    loudness(ui, keys, &t.app);
+}
+
+/// The volume of the program that plays, not of the computer.
+fn loudness(ui: &mut Ui, mut r: Rect, source: &str) {
+    let (st, c) = (ui.st, ui.c);
+    let app = st.apps.iter().find(|a| a.id.eq_ignore_ascii_case(source));
+    let windows = st.wins.iter().flat_map(|w| [w.aumid.as_str(), st.owner.get(&w.hwnd).map_or("", String::as_str)].map(|id| (id, w.exe.as_str())));
+    let programs = windows.chain(app.map(|a| (a.id.as_str(), a.target.as_str())));
+    let mixer = &st.sound.sessions;
+    let found = smooth_core::tasks::media_audio(source, mixer.iter().map(|s| s.exe.as_str()), programs, app.map_or("", |a| a.place.trim_end_matches('\\')));
+    let Some(s) = found.and_then(|exe| mixer.iter().find(|s| s.exe == exe)) else { return };
+    let name = app.map_or_else(|| smooth_platform::util::file_stem(source), |a| a.name.clone());
+    let (name, v) = (&name, if s.muted { 0.0 } else { s.volume.clamp(0.0, 1.0) });
+    let icon = ui.icon_button(
+        r.cut_left(28.0).center(28.0, 28.0),
+        if s.muted { g::MUTE } else { super::bar::loud(v) },
+        &format!("{} {name}", if s.muted { tr("Unmute") } else { tr("Mute") }),
+        Act::MuteApp(s.exe.clone(), !s.muted),
+    );
+    icon.role = Role::Toggle(s.muted);
+    let line = rect(r.x + 4.0, r.y, r.w - 10.0, r.h);
+    let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
+    ui.p.fill(bar, 2.0, c.track);
+    ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, c.dim);
+    ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, c.text);
+    let spot = ui.spot(line, &format!("{}: {name}", tr("Volume")), 0.0, Act::Slide(Slide::App(s.exe.clone())));
+    (spot.role, spot.glow, spot.value) = (Role::Slider, None, v);
+    spot.tip = Some(format!("{name}, {}", super::bar::percent(v)));
 }
 
 pub(super) fn transport_keys(
@@ -244,8 +276,8 @@ pub(super) fn timer(ui: &mut Ui, r: Rect) {
     let m = st.cfg.home.focus_minutes;
     ui.button(focus, Some(g::FOCUS), &format!("{} {m}", tr("Focus")), Kind::Primary, Act::Focus);
     a.cut_right(8.0);
-    for n in [15, 5] {
-        ui.button(a.cut_right(if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} min"), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} min", tr("Timer"));
+    for n in st.cfg.home.timers.into_iter().rev() {
+        ui.button(a.cut_right(if n > 99 { 69.0 } else if n > 9 { 62.0 } else { 55.0 }), None, &format!("{n} min"), Kind::Normal, Act::Timer(n * 60)).label = format!("{} {n} min", tr("Timer"));
         a.cut_right(6.0);
     }
     ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;

@@ -131,6 +131,9 @@ impl StashItem {
         if self.link().is_some() {
             t += "\nlink";
         }
+        if self.color().is_some() {
+            t += &format!("\ncolor\n{}", tr("Colours"));
+        }
         t.chars().map(fold).collect()
     }
     fn weight(&self) -> u64 {
@@ -147,6 +150,22 @@ impl StashItem {
     fn passing(&self) -> bool {
         matches!(self.kind, StashKind::Code { .. }) && !self.pinned
     }
+}
+
+/// Lines read from a picture as one text. Between the signs of Chinese and Japanese the reader leaves spaces that nobody wrote.
+pub fn read_text(lines: &[String]) -> String {
+    let sign = |c: char| matches!(c, '\u{3000}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ff00}'..='\u{ffef}');
+    let joined = |l: &String| {
+        let c: Vec<char> = l.trim().chars().collect();
+        let mut out = String::new();
+        for i in 0..c.len() {
+            if !(c[i] == ' ' && i > 0 && i + 1 < c.len() && sign(c[i - 1]) && sign(c[i + 1])) {
+                out.push(c[i]);
+            }
+        }
+        out
+    };
+    lines.iter().map(joined).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\r\n")
 }
 
 /// Is this file a picture, by its name?
@@ -239,6 +258,18 @@ impl Stash {
         let (gone, keep) = std::mem::take(&mut self.items).into_iter().partition(|i| i.id == id);
         self.items = keep;
         images(&gone)
+    }
+    /// Let go of what is older than that many days, but not of what is pinned. `None` if nothing was; otherwise its image files.
+    pub fn expire(&mut self, now: i64, days: u32) -> Option<Vec<String>> {
+        let before = now - i64::from(days) * 86_400;
+        // Things from versions that did not write the time down count as new.
+        let old = |i: &StashItem| days > 0 && !i.pinned && i.at > 0 && i.at < before;
+        if !self.items.iter().any(old) {
+            return None;
+        }
+        let (gone, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.items).into_iter().partition(old);
+        self.items = keep;
+        Some(images(&gone))
     }
     /// Older versions wrote login codes down. True if there were any.
     pub fn forget_codes(&mut self) -> bool {
@@ -363,6 +394,9 @@ mod tests {
         assert_eq!(s.find("picture", Sort::All), [4, 3, 2]);
         assert_eq!(s.find("plan", Sort::All), [5, 4]);
         assert_eq!(s.find("plan", Sort::Files), [4]);
+        s.push(text("#2f7cf6"), 6, None);
+        assert_eq!(s.find("colour", Sort::All), [6]);
+        s.remove(6);
         assert_eq!(s.find("", Sort::Pictures), [4, 3, 2]);
         assert_eq!(s.find("", Sort::Texts), [1, 5]);
         assert!(s.find("plan nothing", Sort::All).is_empty());
@@ -378,6 +412,13 @@ mod tests {
         assert!(is_picture(r"C:\a.b\c.PnG") && !is_picture(r"C:\a.png\c") && !is_picture("png"));
     }
     #[test]
+    fn text_from_a_picture_is_put_together() {
+        let read = |l: &[&str]| read_text(&l.iter().map(|l| l.to_string()).collect::<Vec<_>>());
+        assert_eq!(read(&["Two words ", "", "and more"]), "Two words\r\nand more");
+        assert_eq!(read(&["漢 字 で す", "Windows で す 11"]), "漢字です\r\nWindows です 11");
+        assert_eq!(read(&[]), "");
+    }
+    #[test]
     fn screenshots() {
         for (program, keys, is) in [
             (r"C:\Program Files\WindowsApps\Microsoft.ScreenSketch\SnippingTool\SnippingTool.exe", None, true),
@@ -391,6 +432,20 @@ mod tests {
         ] {
             assert_eq!(is_shot(program, keys), is, "{program}");
         }
+    }
+    #[test]
+    fn old_things_go_unless_they_are_pinned() {
+        const DAY: i64 = 86_400;
+        let mut s = Stash::default();
+        for (k, at) in [(image("old"), DAY), (text("kept"), DAY), (text("old"), DAY), (text("no time"), 0), (text("new"), 9 * DAY)] {
+            s.push(k, at, None);
+        }
+        s.items.iter_mut().find(|i| i.kind == text("kept")).unwrap().pinned = true;
+        assert_eq!(s.expire(400 * DAY, 0), None, "never");
+        assert_eq!(s.expire(8 * DAY, 7), None, "not old enough yet");
+        assert_eq!(s.expire(8 * DAY + 1, 7), Some(vec!["old.png".to_string()]));
+        assert_eq!(s.items.iter().map(|i| i.line()).collect::<Vec<_>>(), ["new", "no time", "kept"]);
+        assert_eq!(s.expire(8 * DAY + 1, 7), None);
     }
     #[test]
     fn reads_what_older_versions_wrote() {
