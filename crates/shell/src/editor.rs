@@ -83,7 +83,6 @@ impl Swatch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Control {
-    Opacity,
     Blur,
     Radius,
     Border,
@@ -202,7 +201,6 @@ impl Control {
         let d = smooth_core::config::Geometry::default();
         let n = value.map(|x| x as u8);
         match self {
-            Self::Opacity => f.opacity = n,
             Self::Transparency => f.opacity = n.map(|v| 100 - v),
             Self::Blur => f.blur = n,
             Self::Radius => f.radius = n,

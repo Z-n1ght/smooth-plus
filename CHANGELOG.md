@@ -1,5 +1,27 @@
 # Changes
 
+## 1.0.74 - Smooth Plus by Zn1ght
+
+### English
+
+- Add adjustable dock transparency while keeping icons and controls readable.
+- Keep the current Settings page and scroll position when changing taskbar placement, and restore them when Settings is opened again.
+
+### Vietnamese
+
+- Thêm tùy chỉnh độ trong suốt của Dock, vẫn giữ biểu tượng và nút điều khiển dễ nhìn.
+- Giữ nguyên trang và vị trí cuộn trong Cài đặt khi đổi vị trí Taskbar; khôi phục vị trí đó khi mở lại Cài đặt.
+
+## 1.0.73 - Smooth Plus by Zn1ght
+
+### English
+
+- Restore the Vietnamese taskbar visibility labels to the established wording: “Ghim/ẩn thanh Dock”, “Luôn hiện”, “Ẩn trong app” and “Luôn ẩn”.
+
+### Vietnamese
+
+- Khôi phục cách dịch quen thuộc cho các tùy chọn hiển thị thanh Dock: “Ghim/ẩn thanh Dock”, “Luôn hiện”, “Ẩn trong app” và “Luôn ẩn”.
+
 ## 1.0.72 - Smooth Plus by Zn1ght
 
 ### English
