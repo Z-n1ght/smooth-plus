@@ -10,9 +10,6 @@ const COLS: usize = 6;
 const TILE: f32 = 92.0;
 pub const ROWS: usize = 7;
 const ROW: f32 = 50.0;
-/// The card next to the results: its picture, names and button, and a line for everything else that can be done.
-const CARD: f32 = 198.0;
-const LINE: f32 = 34.0;
 pub const PIN_DRAG: &str = "start-pin:";
 
 pub fn sort_label(sort: StartSort) -> &'static str {
@@ -137,17 +134,16 @@ fn listed(st: &State) -> Vec<&smooth_platform::apps::App> {
     apps
 }
 fn searching(st: &State) -> bool {
-    !st.shown_draft(Field::Search).trim().is_empty()
+    st.field == Some(Field::Search)
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if searching(st) {
-        let indices = crate::search::indices(st);
-        let list = (indices.len().min(ROWS) as f32 * ROW).max(CARD + 3.0 * LINE);
-        // Enough for any of them, so that it stays as it is while going through the list.
-        let list = indices.iter().map(|i| CARD + st.results[*i].more.len() as f32 * LINE).fold(list, f32::max);
         let top = if st.bar_search { 0.0 } else { 48.0 + 12.0 };
-        return (800.0f32.min(ctx.w - 24.0), PAD + top + 58.0 + list + 12.0 + 20.0 + PAD);
+        let apps = st.results.iter().filter(|h| !matches!(h.icon, IconRef::File(_))).count();
+        let files = st.results.len() - apps;
+        let rows = apps.max(files).min(ROWS).max(3);
+        return (800.0f32.min(ctx.w - 24.0), PAD + top + 34.0 + 30.0 + ROW * rows as f32 + 12.0 + 20.0 + PAD);
     }
     let pins = pins(st).tiles(st.open_folder).map_or(1, |p| p.len()).div_ceil(COLS).clamp(1, 3) as f32;
     let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
@@ -326,23 +322,15 @@ pub fn body(ui: &mut Ui) {
 
 fn results(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
-    let indices = crate::search::indices(st);
-    let pages = indices.len().div_ceil(ROWS).max(1);
-    let mut nav = a.cut_top(34.0);
-    let mut paging = nav.cut_right(130.0);
-    nav.cut_right(10.0);
-    let count = st.results.iter().filter(|h| matches!(h.icon, IconRef::File(_))).count();
-    let files = format!("{} ({count})", tr("Files and folders"));
-    ui.segments(nav, &[(tr("Apps and more").into(), !st.search_files, Act::SearchFiles(false)), (files, st.search_files, Act::SearchFiles(true))]);
-    let prev = paging.cut_left(30.0).center(28.0, 28.0);
-    let next = paging.cut_right(30.0).center(28.0, 28.0);
-    if st.search_page > 0 {
-        ui.icon_button(prev, g::LEFT, tr("Previous page"), Act::SearchPage(-1));
-    }
-    if st.search_page + 1 < pages {
-        ui.icon_button(next, g::RIGHT, tr("Next page"), Act::SearchPage(1));
-    }
-    ui.center(&format!("{}/{}", st.search_page + 1, pages), paging, 11.5, 400, c.dim);
+    let head = a.cut_top(34.0);
+    let mut columns = head;
+    let app_head = columns.cut_left((columns.w - 12.0) / 2.0);
+    columns.cut_left(12.0);
+    let file_head = columns;
+    let app_indices: Vec<usize> = st.results.iter().enumerate().filter(|(_, h)| !matches!(h.icon, IconRef::File(_))).map(|(i, _)| i).collect();
+    let file_indices: Vec<usize> = st.results.iter().enumerate().filter(|(_, h)| matches!(h.icon, IconRef::File(_))).map(|(i, _)| i).collect();
+    ui.text(&format!("{} ({})", tr("Apps and more"), app_indices.len()), app_head.inset(4.0, 0.0), 13.0, 600, c.text);
+    ui.text(&format!("{} ({})", tr("Files and folders"), file_indices.len()), file_head.inset(4.0, 0.0), 13.0, 600, c.text);
     let status = a.cut_top(30.0);
     if !st.cfg.search.files {
         ui.text(tr("File search is switched off in Settings"), status.inset(4.0, 0.0), 11.5, 400, c.dim);
@@ -376,18 +364,25 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
     }
     a.cut_bottom(12.0);
-    let mut side = a.cut_right(a.w * 0.4);
-    a.cut_right(14.0);
+    let mut columns = a;
+    let left = columns.cut_left((columns.w - 12.0) / 2.0);
+    columns.cut_left(12.0);
+    let right = columns;
+    draw_search_column(ui, left, &app_indices, false);
+    draw_search_column(ui, right, &file_indices, true);
+}
+
+fn draw_search_column(ui: &mut Ui, mut area: Rect, indices: &[usize], files: bool) {
+    let (st, c) = (ui.st, ui.c);
     if indices.is_empty() {
-        let title = if st.search_files && st.file_searching { tr("Searching files…") } else { tr("Nothing found") };
-        let query = st.shown_draft(Field::Search);
-        ui.empty(a, g::SEARCH, title, if st.search_files { tr("Searches names, not file contents") } else { &query });
+        let title = if files && st.file_searching { tr("Searching files…") } else { tr("Nothing found") };
+        let hint = if files { tr("Searches names, not file contents") } else { tr("Search apps, files and the web") };
+        ui.empty(area, g::SEARCH, title, hint);
         return;
     }
-    for i in crate::search::page(st) {
+    for &i in indices.iter().take(ROWS) {
         let h = &st.results[i];
-        let r = a.cut_top(ROW);
-        let q = r.inset(0.0, 1.5);
+        let q = area.cut_top(ROW).inset(0.0, 1.5);
         if i == st.selected {
             ui.out.ring = Some((q, 13.0));
         }
@@ -400,43 +395,16 @@ fn results(ui: &mut Ui, mut a: Rect) {
         };
         let mut r = q.inset(10.0, 0.0);
         ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
-        r.cut_left(12.0);
-        let w = ui.p.measure(h.kind, 11.5, 400) + 4.0;
-        ui.right(h.kind, r.cut_right(w), 11.5, 400, c.faint);
-        r.cut_right(8.0);
+        r.cut_left(8.0);
+        let w = ui.p.measure(h.kind, 11.0, 400) + 4.0;
+        ui.right(h.kind, r.cut_right(w), 11.0, 400, c.faint);
+        r.cut_right(6.0);
         if h.sub.is_empty() {
-            ui.text(&h.title, r, 13.5, 600, c.text);
+            ui.text(&h.title, r, 13.0, 600, c.text);
         } else {
-            ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
-            ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
+            ui.text(&h.title, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
+            ui.text(&h.sub, rect(r.x, r.y + 23.0, r.w, 17.0), 11.0, 400, c.dim);
         }
-    }
-    let Some(h) = st.results.get(st.selected) else { return };
-    ui.card(side);
-    side = side.inset(14.0, 16.0);
-    let file = matches!(h.icon, IconRef::File(_));
-    let pic = side.cut_top(if file { 76.0 } else { 62.0 });
-    match &h.icon {
-        IconRef::File(p) => ui.picture(&IconRef::File(format!("preview:{p}")), pic.center(110.0, 72.0)),
-        i => ui.picture(i, pic.center(58.0, 58.0)),
-    }
-    side.cut_top(10.0);
-    ui.center(&h.title, side.cut_top(24.0), 16.0, 600, c.text);
-    ui.center(if h.sub.is_empty() { h.kind } else { &h.sub }, side.cut_top(20.0), 12.0, 400, c.dim);
-    side.cut_top(12.0);
-    ui.button(side.cut_top(36.0), None, tr("Open"), Kind::Primary, Act::Result(st.selected));
-    for (gl, l, act) in &h.more {
-        if side.h < LINE {
-            break;
-        }
-        side.cut_top(2.0);
-        let mut r = side.cut_top(32.0);
-        let bad = *gl == g::DELETE;
-        ui.spot(r, l, 10.0, act.clone());
-        r.cut_left(10.0);
-        ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
-        r.cut_left(10.0);
-        ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
     }
 }
 
@@ -490,11 +458,24 @@ mod tests {
         let mut st = example();
         let ctx = Ctx { wrapped: 0, extra: 0, apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
         st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("app"));
+        st.field = Some(Field::Search);
         let search = size(&st, ctx);
         assert_eq!(search.0, 800.0);
         assert!(search.1 < ctx.h * 0.5);
         st.apps.clear();
         assert_eq!(size(&st, ctx), search);
+    }
+
+    #[test]
+    fn opening_start_does_not_enter_search_until_the_search_field_is_focused() {
+        let mut st = example();
+        let ctx = Ctx { wrapped: 0, extra: 0, apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+        st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("app"));
+        let menu = size(&st, ctx);
+        assert!(!searching(&st));
+        st.field = Some(Field::Search);
+        assert!(searching(&st));
+        assert_ne!(size(&st, ctx), menu);
     }
     #[test]
     fn all_apps_starts_with_recently_installed_then_recently_opened() {

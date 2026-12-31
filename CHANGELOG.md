@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.110 - Smooth Plus by Zn1ght
+
+### English
+
+- Show app and file search results side by side, and open the results panel as soon as the search field is focused.
+
+### Vietnamese
+
+- Hiển thị kết quả ứng dụng và tệp cạnh nhau; mở khung kết quả ngay khi ô tìm kiếm được focus.
+
 ## 1.0.109 - Smooth Plus by Zn1ght
 
 ### English
