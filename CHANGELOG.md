@@ -1,5 +1,25 @@
 # Changes
 
+## 1.0.100 - Smooth Plus by Zn1ght
+
+### English
+
+- Give the Overview shortcuts cards enough height to show their full descriptions.
+
+### Vietnamese
+
+- Tăng chiều cao thẻ lối tắt cuối trang Tổng quan để hiện đầy đủ phần mô tả.
+
+## 1.0.99 - Smooth Plus by Zn1ght
+
+### English
+
+- Keep Settings action buttons, including page reset, aligned when a row reaches the clipped bottom of the content area.
+
+### Vietnamese
+
+- Căn lại các nút thao tác trong Cài đặt, gồm nút đặt lại trang, khi hàng nằm sát đáy vùng nội dung bị cắt.
+
 ## 1.0.98 - Smooth Plus by Zn1ght
 
 ### English

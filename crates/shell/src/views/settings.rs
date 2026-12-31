@@ -275,8 +275,7 @@ impl List<'_, '_, '_> {
     fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
         let w = self.ui.p.measure(label, 13.0, 600) + 32.0;
         if let Some(q) = self.row(title, sub, w) {
-            self.ui.button(rect(q.right() - w, q.bottom() - 32.0, w, 32.0), None, label, Kind::Normal, act).detail =
-                [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
+            self.ui.button(action_button_rect(q, sub, w), None, label, Kind::Normal, act).detail = [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
         }
     }
     /// A button-shaped progress bar for an update being downloaded.
@@ -368,6 +367,14 @@ impl List<'_, '_, '_> {
             self.ui.para(s, rect(r.x + 4.0, r.y + 4.0, w, h), 12.5, self.ui.c.dim);
         }
     }
+}
+
+/// Keep action buttons anchored to the nominal row even when the final row is
+/// clipped by the visible body area. Using `q.bottom()` there moves the button
+/// up into the preceding row while its label is still laid out below.
+fn action_button_rect(q: Rect, sub: &str, width: f32) -> Rect {
+    let nominal_height = if sub.is_empty() { 44.0 } else { 56.0 };
+    rect(q.right() - width, q.y + (nominal_height - 32.0) / 2.0, width, 32.0)
 }
 
 pub fn island_name(i: Island) -> &'static str {
@@ -733,7 +740,9 @@ fn overview(l: &mut List) {
     let status = l.a.cut_top(70.0);
     l.a.cut_top(6.0);
     let head3 = l.a.cut_top(28.0);
-    let shortcuts = l.a.cut_top(70.0);
+    // These cards use the same icon/title/description stack as the 100px
+    // frequently-used cards above. A 70px slot clipped their descriptions.
+    let shortcuts = l.a.cut_top(100.0);
     if l.dry {
         return;
     }
@@ -812,7 +821,7 @@ fn overview(l: &mut List) {
         (g::WINDOW, tr("Apps & widgets"), tr("Window groups, widgets, tile style"), Page::AppsWidgets, 0),
     ];
     for (i, (glyph, title, sub, page, sec)) in links.into_iter().enumerate() {
-        let r = rect(shortcuts.x + i as f32 * (w + gap), shortcuts.y, w, 70.0);
+        let r = rect(shortcuts.x + i as f32 * (w + gap), shortcuts.y, w, 100.0);
         quick_card(l.ui, r, glyph, title, sub, None, Act::Goto(page, sec), "");
         l.ui.p.icon(g::RIGHT, rect(r.right() - 28.0, r.y + 17.0, 16.0, 16.0), 13.0, c.faint);
     }
@@ -1417,6 +1426,13 @@ fn short_url(u: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn action_buttons_stay_aligned_when_the_row_is_clipped() {
+        let full = action_button_rect(rect(10.0, 100.0, 300.0, 56.0), "subtitle", 80.0);
+        let clipped = action_button_rect(rect(10.0, 100.0, 300.0, 8.0), "subtitle", 80.0);
+        assert_eq!(full, rect(230.0, 112.0, 80.0, 32.0));
+        assert_eq!(clipped, full);
+    }
     #[test]
     fn reset_keys_belong_to_one_page() {
         let mut seen = std::collections::HashMap::new();
