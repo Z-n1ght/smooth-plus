@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.93 - Smooth Plus by Zn1ght
+
+### English
+
+- Fix per-app visibility matching across app IDs and taskbar button identities, and show app icons in the visibility list.
+
+### Vietnamese
+
+- Sửa khớp cài đặt ẩn/hiện theo danh tính app và hiển thị icon ứng dụng trong danh sách.
+
 ## 1.0.92 - Smooth Plus by Zn1ght
 
 ### English

@@ -3,6 +3,7 @@ use super::bar::{limit, utc};
 use crate::editor::{Command, Control, Swatch};
 use crate::state::*;
 use crate::ui::*;
+use smooth_compose::Bitmap;
 use smooth_core::config::*;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{plural, tr};
@@ -243,6 +244,33 @@ impl List<'_, '_, '_> {
         self.ui.segments(r, &v);
         // Whoever cannot see the row hears which one it is.
         self.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = title.into());
+    }
+    fn pick_icon(&mut self, title: &str, sub: &str, items: &[Pick], icon: Option<Rc<Bitmap>>) {
+        let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
+        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        let r = self.a.cut_top(62.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        let c = self.ui.c;
+        self.highlight(title, r);
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        let q = r.inset(ROW_PAD, 0.0);
+        let icon_area = rect(q.x, q.cy() - 15.0, 30.0, 30.0);
+        if let Some(icon) = icon {
+            self.ui.p.image_fit(&icon, icon_area, 1.0);
+        } else {
+            self.ui.p.icon(g::WINDOW, icon_area.inset(5.0, 5.0), 17.0, c.dim);
+        }
+        let text_x = icon_area.right() + 8.0;
+        let text_w = (q.right() - w - 14.0 - text_x).max(20.0);
+        self.ui.text(title, rect(text_x, q.y + 9.0, text_w, 20.0), 13.5, 400, c.text);
+        self.ui.text(sub, rect(text_x, q.y + 29.0, text_w, 18.0), 12.0, 400, c.faint);
+        let buttons = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
+        let values: Vec<_> = items.iter().map(|(label, on, change)| (label.to_string(), *on, Act::Set(change.clone()))).collect();
+        let from = self.ui.out.spots.len();
+        self.ui.segments(buttons, &values);
+        self.ui.out.spots[from..].iter_mut().for_each(|spot| spot.detail = title.into());
     }
     fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
         let w = self.ui.p.measure(label, 13.0, 600) + 32.0;

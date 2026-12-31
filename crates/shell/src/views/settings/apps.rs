@@ -51,7 +51,8 @@ pub(super) fn visibility_rows(l: &mut List) {
                 )
             })
             .collect();
-        l.pick(&name, &id, &choices);
+        let icon = st.icon(&id);
+        l.pick_icon(&name, &id, &choices, icon);
     }
     if shown == 0 {
         l.note(tr("No matching apps. Use Add an app to choose an executable."));

@@ -13,6 +13,10 @@ fn visibility_hides(mode: crate::config::AppVisibility, has_windows: bool, taskb
     }
 }
 
+fn visibility_mode(button: &Button, visibility: &std::collections::BTreeMap<String, crate::config::AppVisibility>) -> crate::config::AppVisibility {
+    visibility.get(&button.key).or_else(|| visibility.get(&button.icon)).or_else(|| button.pins.iter().find_map(|pin| visibility.get(pin))).copied().unwrap_or_default()
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Browser {
     Chrome,
@@ -375,7 +379,9 @@ impl Groups {
         }
         list.retain(|t| {
             let b = &self.buttons[&t.id];
-            let mode = visibility.get(&b.key).copied().unwrap_or_default();
+            // A configured Start-menu identity can differ from the key used by a
+            // live taskbar button (AUMID, executable path, or the pin identity).
+            let mode = visibility_mode(b, visibility);
             let taskbar_hidden = hidden.contains(&b.key) || b.pins.iter().any(|pin| hidden.contains(pin));
             let hide = visibility_hides(mode, !t.windows.is_empty(), taskbar_hidden);
             !hide
@@ -415,6 +421,14 @@ mod tests {
         assert!(!visibility_hides(HideWhenClosed, true, true));
         assert!(visibility_hides(HideWhenClosed, false, false));
         assert!(visibility_hides(AlwaysHide, true, false));
+    }
+
+    #[test]
+    fn visibility_matches_taskbar_keys_and_installed_app_identities() {
+        use crate::config::AppVisibility::*;
+        let button = Button { key: r"C:\Apps\OpenCode.exe".into(), icon: "ai.opencode.desktop".into(), pins: vec![], ..std::default::Default::default() };
+        let visibility = [(String::from("ai.opencode.desktop"), AlwaysHide)].into_iter().collect();
+        assert_eq!(visibility_mode(&button, &visibility), AlwaysHide);
     }
 
     fn window(handle: isize, aumid: &str) -> Window<'_> {
