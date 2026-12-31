@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.87 - Smooth Plus by Zn1ght
+
+### English
+
+- Make the Sleep command force a suspend request instead of allowing another process to veto it.
+
+### Vietnamese
+
+- Điều chỉnh lệnh Ngủ để yêu cầu máy chuyển sang chế độ sleep trực tiếp, không để ứng dụng khác từ chối.
+
 ## 1.0.86 - Smooth Plus by Zn1ght
 
 ### English

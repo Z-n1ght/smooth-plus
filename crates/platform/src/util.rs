@@ -448,7 +448,9 @@ pub mod session {
     }
     pub fn sleep() {
         let _ = allow();
-        std::thread::spawn(|| unsafe { SetSuspendState(false, false, false) });
+        // Explicitly request S3 sleep (not hibernate) and do not let another
+        // process veto the user's direct Sleep command.
+        std::thread::spawn(|| unsafe { SetSuspendState(false, true, false) });
     }
     pub fn restart() {
         let _ = allow();
