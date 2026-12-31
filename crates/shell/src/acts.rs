@@ -767,6 +767,12 @@ impl App {
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
     fn app(&mut self, id: &str, monitor: isize) {
         let w = self.windows_of(id, monitor);
+        // Settings is a real top-level window and can appear as Smooth's taskbar
+        // button. Clicking that button should reopen Settings, not toggle/minimise
+        // Smooth as if it were an ordinary app.
+        if w.iter().any(|h| wins::pid(util::hwnd(*h)) == std::process::id()) {
+            return self.show_settings();
+        }
         let front = w.iter().position(|h| *h == self.st.active);
         let away = front.is_some_and(|i| self.st.wins.iter().any(|x| x.hwnd == w[i] && x.minimized));
         let Some(first) = w.first().copied() else {

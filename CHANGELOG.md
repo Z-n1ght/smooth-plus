@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.97 - Smooth Plus by Zn1ght
+
+### English
+
+- Make clicking Smooth's own Dock button open or restore Settings instead of applying the ordinary app-window toggle.
+
+### Vietnamese
+
+- Sửa click icon Smooth trên Dock để mở hoặc khôi phục Cài đặt, thay vì xử lý như nút bật/tắt cửa sổ app thông thường.
+
 ## 1.0.96 - Smooth Plus by Zn1ght
 
 ### English

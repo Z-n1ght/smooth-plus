@@ -903,21 +903,7 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Shortcut(key) => self.shortcut(key),
-            Ev::Call(Call::Show) => {
-                if let Some(p) = self.shown.panel.as_ref().filter(|p| matches!(p.what, What::Settings(_))) {
-                    if let Some(s) = self.screen(p.monitor) {
-                        win::restore_focus(s.settings.hwnd);
-                    }
-                } else {
-                    let (page, scroll) = Self::last_settings_position();
-                    self.open(What::Settings(page), None, None);
-                    if let Some(panel) = self.shown.panel.as_ref() {
-                        if let Some(screen) = self.screens.iter_mut().find(|s| s.m.id == panel.monitor) {
-                            screen.resume_settings_scroll(scroll);
-                        }
-                    }
-                }
-            }
+            Ev::Call(Call::Show) => self.show_settings(),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -1955,6 +1941,21 @@ impl App {
         let (name, scroll): (String, f32) = store::load(&file("settings-position.json"));
         let page = Page::from_name(&name).unwrap_or(Page::Overview);
         (page, scroll.max(0.0))
+    }
+    pub fn show_settings(&mut self) {
+        if let Some(p) = self.shown.panel.as_ref().filter(|p| matches!(p.what, What::Settings(_))) {
+            if let Some(s) = self.screen(p.monitor).filter(|s| s.settings.visible) {
+                win::restore_focus(s.settings.hwnd);
+                return;
+            }
+        }
+        let (page, scroll) = Self::last_settings_position();
+        self.open(What::Settings(page), None, None);
+        if let Some(panel) = self.shown.panel.as_ref() {
+            if let Some(screen) = self.screens.iter_mut().find(|s| s.m.id == panel.monitor) {
+                screen.resume_settings_scroll(scroll);
+            }
+        }
     }
     /// The screen to open something on when nobody said which.
     pub fn here(&self) -> isize {
