@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.89 - Smooth Plus by Zn1ght
+
+### English
+
+- Keep the bar-height control easy to find and align settings action buttons with their rows.
+
+### Vietnamese
+
+- Đưa điều chỉnh chiều cao thanh dock ra tab Taskbar chính và căn lại nút thao tác trong các hàng cài đặt.
+
 ## 1.0.88 - Smooth Plus by Zn1ght
 
 ### English
