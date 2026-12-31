@@ -240,6 +240,10 @@ fn tile(ui: &mut Ui, r: Rect, id: &str, pinned: bool) {
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
+    if searching(st) {
+        search_results_body(ui);
+        return;
+    }
     let mut a = ui.p.area();
     let mut head = a.cut_top(30.0);
     ui.icon_button(head.cut_right(30.0), g::MORE, tr("Arrange pinned apps"), Act::Open(What::Menu(Menu::StartPins))).tip = Some(tr("Hold and drag to swap pinned apps").into());
@@ -364,6 +368,17 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
     }
     a.cut_bottom(12.0);
+    let app_rows = app_indices.len();
+    let file_rows = file_indices.len();
+    let total = app_rows.max(file_rows).max(ROWS) as f32 * ROW;
+    ui.out.body = Some((a, total));
+}
+
+fn search_results_body(ui: &mut Ui) {
+    let st = ui.st;
+    let app_indices: Vec<usize> = st.results.iter().enumerate().filter(|(_, h)| !matches!(h.icon, IconRef::File(_))).map(|(i, _)| i).collect();
+    let file_indices: Vec<usize> = st.results.iter().enumerate().filter(|(_, h)| matches!(h.icon, IconRef::File(_))).map(|(i, _)| i).collect();
+    let a = ui.p.area();
     let mut columns = a;
     let left = columns.cut_left((columns.w - 12.0) / 2.0);
     columns.cut_left(12.0);
@@ -380,7 +395,7 @@ fn draw_search_column(ui: &mut Ui, mut area: Rect, indices: &[usize], files: boo
         ui.empty(area, g::SEARCH, title, hint);
         return;
     }
-    for &i in indices.iter().take(ROWS) {
+    for &i in indices {
         let h = &st.results[i];
         let q = area.cut_top(ROW).inset(0.0, 1.5);
         if i == st.selected {

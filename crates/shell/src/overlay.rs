@@ -503,11 +503,15 @@ impl Overlay {
             }
             if matches!(p.what, What::Start) {
                 if let Some((x0, x1)) = dock {
-                    // Results from the bar's own field sit centred over the whole dock, not over the Start button.
+                    // Results from the bar's own field start at its left edge; other callers use the dock.
                     if st.bar_search {
                         let w = s.0.min((x1 - x0).max(600.0));
-                        let from = rect((x0 + x1) / 2.0, 0.0, 0.0, 0.0);
-                        return layout::popover(st, cx.ctx, from, (w, s.1));
+                        let left = self
+                            .bar
+                            .iter()
+                            .find_map(|(_, bar)| bar.page.out.spots.iter().find(|spot| matches!(spot.act, Act::SearchBar | Act::Field(Field::Search))).map(|spot| spot.r.x + bar.rect.x))
+                            .unwrap_or(x0);
+                        return layout::popover_at(st, cx.ctx, left, (w, s.1));
                     }
                     // The Start menu starts at the left edge of the dock instead of spilling far to the left of it.
                     return layout::popover_at(st, cx.ctx, x0, s);

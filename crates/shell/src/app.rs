@@ -2105,13 +2105,17 @@ impl App {
         self.refresh_apps();
         self.bar_search_open = true;
         let from = self.screen(monitor).and_then(|screen| {
-            let first = screen.bar.first()?.1.rect;
-            let (left, top, right, bottom) = screen
+            let search = screen
                 .bar
                 .iter()
-                .skip(1)
-                .fold((first.x, first.y, first.right(), first.bottom()), |(l, t, r, b), (_, bar)| (l.min(bar.rect.x), t.min(bar.rect.y), r.max(bar.rect.right()), b.max(bar.rect.bottom())));
-            Some(rect(left, top, right - left, bottom - top))
+                .find_map(|(_, bar)| bar.page.out.spots.iter().find(|spot| matches!(spot.act, Act::SearchBar | Act::Field(Field::Search))).map(|spot| spot.r.offset(bar.rect.x, bar.rect.y)))?;
+            let (dock_left, dock_right) = screen
+                .bar
+                .iter()
+                .map(|(_, bar)| (bar.rect.x, bar.rect.right()))
+                .fold(None, |bounds: Option<(f32, f32)>, (left, right)| Some(bounds.map_or((left, right), |(x0, x1)| (x0.min(left), x1.max(right)))))?;
+            let panel_width = 800.0f32.min((screen.ctx.w - 24.0).max(1.0)).min((dock_right - dock_left).max(600.0));
+            Some(rect(search.x + panel_width / 2.0, search.y, 0.0, search.h))
         });
         self.open(What::Start, Some(monitor), from);
         if !self.run.hands_off {

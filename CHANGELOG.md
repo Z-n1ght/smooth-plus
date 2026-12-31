@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.113 - Smooth Plus by Zn1ght
+
+### English
+
+- Align the search panel's left edge with the taskbar search box.
+
+### Vietnamese
+
+- Căn mép trái khung tìm kiếm trùng với mép trái ô tìm kiếm trên taskbar.
+
 ## 1.0.112 - Smooth Plus by Zn1ght
 
 ### English
