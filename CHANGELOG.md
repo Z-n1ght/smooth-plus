@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.98 - Smooth Plus by Zn1ght
+
+### English
+
+- Back up the last valid settings automatically and restore them if the main configuration is missing or damaged.
+
+### Vietnamese
+
+- Tự động sao lưu cấu hình hợp lệ gần nhất và khôi phục nếu file cài đặt chính bị mất hoặc hỏng.
+
 ## 1.0.97 - Smooth Plus by Zn1ght
 
 ### English

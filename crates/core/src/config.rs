@@ -1320,15 +1320,39 @@ impl Config {
         c
     }
     pub fn load(path: &Path) -> Config {
-        let Some(t) = crate::store::read(path) else { return Config::default() };
-        if t.parse::<toml::Table>().is_err() {
+        let backup = path.parent().unwrap_or_else(|| Path::new(".")).join("backups").join("config-last-good.toml");
+        if let Some(t) = crate::store::read(path) {
+            if t.parse::<toml::Table>().is_ok() {
+                // Keep a known-good copy before this version can rewrite or migrate
+                // the user's settings. This also seeds recovery on the first run
+                // after upgrading from a version without config backups.
+                let _ = crate::store::write_atomic(&backup, t.as_bytes());
+                return Config::parse(&t);
+            }
             // A slip made by hand would otherwise be lost for good with the next change.
             let _ = std::fs::copy(path, path.with_extension("broken.toml"));
         }
-        Config::parse(&t)
+        if let Some(t) = crate::store::read(&backup).filter(|t| t.parse::<toml::Table>().is_ok()) {
+            let config = Config::parse(&t);
+            // Restore the primary file too, so the next launch does not depend on
+            // the backup path or continue starting from defaults.
+            let _ = crate::store::write_atomic(path, t.as_bytes());
+            return config;
+        }
+        Config::default()
     }
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
+        // Preserve the last valid configuration before replacing it. One rolling
+        // snapshot is enough for recovery and does not grow on every save.
+        if path.exists() {
+            if let Ok(original) = std::fs::read(path) {
+                if std::str::from_utf8(&original).ok().is_some_and(|t| t.parse::<toml::Table>().is_ok()) {
+                    let backup = path.parent().unwrap_or_else(|| Path::new(".")).join("backups").join("config-last-good.toml");
+                    let _ = crate::store::write_atomic(&backup, &original);
+                }
+            }
+        }
         // Make a one-time rollback copy before replacing a pre-0.6 configuration.
         if path.file_name() == Some(std::ffi::OsStr::new("config.toml")) && path.exists() {
             let backup = path.with_file_name("backups").join("config-before-0.6.toml");
@@ -1567,6 +1591,30 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn last_good_config_is_restored_when_the_primary_file_is_missing_or_broken() {
+        let dir = std::env::temp_dir().join(format!("smooth-config-backup-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        let backup = dir.join("backups").join("config-last-good.toml");
+        let mut wanted = Config::default();
+        wanted.look.tint = 0.83;
+        wanted.bar.geometry.height = 53;
+        wanted.save(&path).unwrap();
+
+        // The first successful load after an upgrade seeds the rolling backup.
+        assert_eq!(Config::load(&path), wanted);
+        assert!(backup.exists());
+
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(Config::load(&path), wanted);
+        assert_eq!(Config::load(&path), wanted);
+
+        std::fs::write(&path, "not toml [").unwrap();
+        assert_eq!(Config::load(&path), wanted);
+        assert_eq!(Config::load(&path), wanted);
+
+        let _ = std::fs::remove_dir_all(dir);
     }
     #[test]
     fn values_are_clamped() {
