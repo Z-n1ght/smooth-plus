@@ -91,7 +91,10 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::Toggle(w) => {
-                if self.is_open(&w, at.monitor) && !self.soft {
+                if w == What::Start && self.st.bar_search && self.panel() == Some(&What::Start) {
+                    self.end_bar_search(false);
+                    self.open(w, Some(at.monitor), Some(at.from));
+                } else if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
                     let from = (grows_from(&self.st, &w).is_none() && panel_owner(&w).is_some()

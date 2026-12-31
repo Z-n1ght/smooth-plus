@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.112 - Smooth Plus by Zn1ght
+
+### English
+
+- Search files from a single character, align the search panel to the full dock, and switch from search results to the Start app menu with one click.
+
+### Vietnamese
+
+- Tìm tệp từ một ký tự; căn khung tìm kiếm theo toàn dock; bấm Start từ kết quả để chuyển thẳng về menu ứng dụng.
+
 ## 1.0.110 - Smooth Plus by Zn1ght
 
 ### English

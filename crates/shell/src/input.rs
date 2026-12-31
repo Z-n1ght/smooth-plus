@@ -1585,7 +1585,7 @@ impl App {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, &q), 0);
                 self.st.file_turn = crate::jobs::cancel_files();
                 self.st.files = Default::default();
-                self.st.file_searching = self.st.cfg.search.files && q.trim().chars().count() >= 2;
+                self.st.file_searching = self.st.cfg.search.files && !q.trim().is_empty();
                 crate::search::select_page(&mut self.st, 0);
                 self.cancel(Tick::Files);
                 if self.st.file_searching {

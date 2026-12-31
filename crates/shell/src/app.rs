@@ -721,7 +721,7 @@ impl App {
             }
             Tick::Files => {
                 let q = self.st.search_query();
-                if self.st.cfg.search.files && q.chars().count() >= 2 {
+                if self.st.cfg.search.files && !q.trim().is_empty() {
                     jobs::files(&self.link, q, self.st.file_turn);
                 }
             }
@@ -2103,6 +2103,17 @@ impl App {
         (self.st.results, self.st.selected) = (vec![], 0);
         self.set_field(Some(Field::Search));
         self.refresh_apps();
+        self.bar_search_open = true;
+        let from = self.screen(monitor).and_then(|screen| {
+            let first = screen.bar.first()?.1.rect;
+            let (left, top, right, bottom) = screen
+                .bar
+                .iter()
+                .skip(1)
+                .fold((first.x, first.y, first.right(), first.bottom()), |(l, t, r, b), (_, bar)| (l.min(bar.rect.x), t.min(bar.rect.y), r.max(bar.rect.right()), b.max(bar.rect.bottom())));
+            Some(rect(left, top, right - left, bottom - top))
+        });
+        self.open(What::Start, Some(monitor), from);
         if !self.run.hands_off {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
                 let front = wins::foreground();
@@ -2246,7 +2257,6 @@ impl App {
                     self.st.search_files = false;
                     self.st.search_page = 0;
                 }
-                self.set_field(Some(Field::Search));
                 self.st.opened_apps = os::apps::recent_used();
                 self.refresh_apps();
                 if self.st.cfg.search.recent {

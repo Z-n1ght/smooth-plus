@@ -343,7 +343,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.text(tr("Build the local file-name index once"), status.inset(204.0, 0.0), 11.5, 400, c.dim);
     } else {
         let progress = if st.shown_draft(Field::Search).trim().chars().count() < 2 {
-            tr("Type at least two characters to search files").into()
+            tr("Type at least one character to search files").into()
         } else if st.files.limited {
             tr("Showing the first 500 file matches; narrow your search").into()
         } else if st.file_searching || !st.files.finished {
