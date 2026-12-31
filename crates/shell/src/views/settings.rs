@@ -789,7 +789,6 @@ fn taskbar_behavior(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Behavior"));
-    l.adjust(tr("Bar height"), "", cfg.bar.geometry.height.into(), Control::Height, " px");
     l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
     l.pick(
         tr("Hide by itself"),

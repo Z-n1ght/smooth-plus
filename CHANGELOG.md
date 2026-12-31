@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.90 - Smooth Plus by Zn1ght
+
+### English
+
+- Move the bar-height setting from Taskbar behaviour to Appearance, below transparency.
+
+### Vietnamese
+
+- Chuyển mục chiều cao thanh dock từ Hành vi sang Giao diện, ngay dưới Độ trong suốt.
+
 ## 1.0.89 - Smooth Plus by Zn1ght
 
 ### English

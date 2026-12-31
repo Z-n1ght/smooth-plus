@@ -180,6 +180,7 @@ fn glass(l: &mut List, advanced: bool) {
     } else if material == Glass::Solid {
         l.note(tr("Solid colour uses 100% opacity."));
     }
+    l.adjust(tr("Bar height"), "", st.cfg.bar.geometry.height.into(), Control::Height, " px");
     l.switch(
         tr("Improve readability"),
         tr("Strengthen text and its background"),
