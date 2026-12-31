@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.83 - Smooth Plus by Zn1ght
+
+### English
+
+- Show file-index scan progress while a large directory is being read, and keep explicit indexing running when the search panel closes.
+
+### Vietnamese
+
+- Hiện tiến độ ngay trong lúc quét thư mục lớn và tiếp tục nạp chỉ mục nền khi đóng khung tìm kiếm.
+
 ## 1.0.82 - Smooth Plus by Zn1ght
 
 ### English

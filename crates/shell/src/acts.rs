@@ -112,7 +112,7 @@ impl App {
                     self.st.file_turn = crate::jobs::cancel_files();
                     self.st.file_indexing = true;
                     self.st.files = Default::default();
-                    crate::jobs::index_files(&self.link, self.st.file_turn);
+                    crate::jobs::index_files(&self.link);
                     self.dirty |= topic::SEARCH;
                 }
             }

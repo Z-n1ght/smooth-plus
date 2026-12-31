@@ -1284,16 +1284,14 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
-            Msg::IndexFiles(turn, update) => {
-                if st.file_turn == turn {
-                    st.file_indexing = !update.finished;
-                    st.file_indexed |= update.indexed;
-                    st.files = update;
-                    if st.file_indexed && !st.search_query().trim().is_empty() {
-                        jobs::files(&self.link, st.search_query(), st.file_turn);
-                    }
-                    self.dirty |= topic::SEARCH;
+            Msg::IndexFiles(update) => {
+                st.file_indexing = !update.finished;
+                st.file_indexed |= update.indexed;
+                st.files = update;
+                if st.file_indexed && !st.search_query().trim().is_empty() {
+                    jobs::files(&self.link, st.search_query(), st.file_turn);
                 }
+                self.dirty |= topic::SEARCH;
             }
             Msg::Weather(w) => match w {
                 Some(w) => {

@@ -61,7 +61,7 @@ pub enum Msg {
     Name(String, String),
     Recent(Vec<(String, String)>),
     Files(u64, String, os::files::Update),
-    IndexFiles(u64, os::files::Update),
+    IndexFiles(os::files::Update),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
@@ -316,6 +316,7 @@ pub fn wallpapers(link: &Link) {
 static QUERY: AtomicU64 = AtomicU64::new(0);
 static FILE_REQUEST: Mutex<Option<(u64, Link, String)>> = Mutex::new(None);
 static FILE_WORKER: AtomicBool = AtomicBool::new(false);
+static INDEX_WORKER: AtomicBool = AtomicBool::new(false);
 
 /// Invalidate immediately on editing/closing, not only when the next debounce expires.
 pub fn cancel_files() -> u64 {
@@ -356,19 +357,22 @@ pub fn files(link: &Link, query: String, turn: u64) {
     });
 }
 
-pub fn index_files(link: &Link, turn: u64) {
+pub fn index_files(link: &Link) {
+    if INDEX_WORKER.swap(true, SeqCst) {
+        return;
+    }
     let link = link.clone();
     thread("file-index", move || {
         unsafe {
             use windows::Win32::System::Threading::*;
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
         }
-        let current = || QUERY.load(SeqCst) == turn;
+        // Explicit indexing continues even if the user closes the search panel.
+        let current = || true;
         os::files::build_index("", &os::files::roots(), 500, current, |update| {
-            if current() {
-                link.send(Msg::IndexFiles(turn, update));
-            }
+            link.send(Msg::IndexFiles(update));
         });
+        INDEX_WORKER.store(false, SeqCst);
     });
 }
 

@@ -33,6 +33,18 @@ struct Index {
     directories: std::collections::HashMap<PathBuf, Directory>,
     indexed: bool,
 }
+struct ScanProgress<'a> {
+    last: Instant,
+    emit: &'a mut dyn FnMut(u64, u64),
+}
+impl ScanProgress<'_> {
+    fn report(&mut self, visited: u64, skipped: u64) {
+        if visited.is_multiple_of(128) && self.last.elapsed() >= Duration::from_millis(250) {
+            (self.emit)(visited, skipped);
+            self.last = Instant::now();
+        }
+    }
+}
 
 static INDEX: OnceLock<Mutex<Index>> = OnceLock::new();
 
@@ -98,7 +110,7 @@ impl Index {
         }
     }
 
-    fn refresh_dir(&mut self, path: &Path, current: &impl Fn() -> bool, visited: &mut u64, skipped: &mut u64, changed: &mut bool) {
+    fn refresh_dir(&mut self, path: &Path, current: &impl Fn() -> bool, visited: &mut u64, skipped: &mut u64, changed: &mut bool, progress: &mut ScanProgress<'_>) {
         if !current() {
             return;
         }
@@ -130,6 +142,7 @@ impl Index {
                             Ok(_) => *skipped += 1,
                             Err(_) => *skipped += 1,
                         }
+                        progress.report(*visited, *skipped);
                     }
                 }
                 Err(_) => {
@@ -146,7 +159,7 @@ impl Index {
         }
         let children: Vec<_> = self.directories.get(path).into_iter().flat_map(|d| d.entries.iter()).filter(|e| e.folder).map(|e| path.join(&e.name)).collect();
         for child in children {
-            self.refresh_dir(&child, current, visited, skipped, changed);
+            self.refresh_dir(&child, current, visited, skipped, changed, progress);
             if !current() {
                 return;
             }
@@ -217,17 +230,17 @@ pub fn build_index(query: &str, roots: &[PathBuf], max: usize, current: impl Fn(
 fn refresh_index(index: &mut Index, query: &str, roots: &[PathBuf], max: usize, current: &impl Fn() -> bool, initial: bool, emit: &mut impl FnMut(Update)) {
     let (hits, limited) = index.hits(query, roots, max);
     emit(Update { hits, limited, indexed: index.indexed, finished: false, ..Default::default() });
-    let (mut visited, mut skipped, mut changed, mut sent) = (0, 0, false, Instant::now());
+    let (mut visited, mut skipped, mut changed) = (0, 0, false);
+    let indexed = index.indexed;
+    let mut report_progress = |visited, skipped| {
+        emit(Update { visited, skipped, finished: false, indexed, ..Default::default() });
+    };
+    let mut progress = ScanProgress { last: Instant::now(), emit: &mut report_progress };
     for root in roots {
         if !current() {
             return;
         }
-        index.refresh_dir(root, current, &mut visited, &mut skipped, &mut changed);
-        if sent.elapsed() >= Duration::from_millis(300) && current() {
-            let (hits, limited) = index.hits(query, roots, max);
-            emit(Update { hits, visited, skipped, finished: false, limited, indexed: index.indexed });
-            sent = Instant::now();
-        }
+        index.refresh_dir(root, current, &mut visited, &mut skipped, &mut changed, &mut progress);
     }
     if current() {
         if initial {
@@ -416,18 +429,18 @@ mod tests {
         let mut index = Index::default();
         let mut visited = 0;
         let (mut skipped, mut changed) = (0, false);
-        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed, &mut ScanProgress { last: Instant::now(), emit: &mut |_, _| {} });
         assert!(changed && visited >= 2);
 
         visited = 0;
         changed = false;
-        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed, &mut ScanProgress { last: Instant::now(), emit: &mut |_, _| {} });
         assert!(!changed && visited == 0);
 
         tree.file("nested/second.txt");
         visited = 0;
         changed = false;
-        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed, &mut ScanProgress { last: Instant::now(), emit: &mut |_, _| {} });
         assert!(changed && visited > 0);
         let (hits, _) = index.hits("second", std::slice::from_ref(&tree.0), 50);
         assert_eq!(hits.len(), 1);
@@ -440,9 +453,9 @@ mod tests {
         tree.file("old/report.txt");
         let mut index = Index::default();
         let (mut visited, mut skipped, mut changed) = (0, 0, false);
-        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed, &mut ScanProgress { last: Instant::now(), emit: &mut |_, _| {} });
         std::fs::rename(tree.0.join("old"), tree.0.join("new")).unwrap();
-        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed, &mut ScanProgress { last: Instant::now(), emit: &mut |_, _| {} });
         assert!(index.hits("old", std::slice::from_ref(&tree.0), 50).0.is_empty());
         assert_eq!(index.hits("report", std::slice::from_ref(&tree.0), 50).0.len(), 1);
     }
