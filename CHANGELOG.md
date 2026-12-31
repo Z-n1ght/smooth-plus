@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.102 - Smooth Plus by Zn1ght
+
+### English
+
+- Scroll through an app's window previews to switch between its open windows.
+
+### Vietnamese
+
+- Cuộn trong khung xem trước của ứng dụng để chuyển giữa các cửa sổ đang mở.
+
 ## 1.0.101 - Smooth Plus by Zn1ght
 
 ### English

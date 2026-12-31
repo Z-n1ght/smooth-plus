@@ -1248,6 +1248,20 @@ impl App {
             return;
         }
         let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        if let Some(What::Windows(id)) = self.panel() {
+            let on_preview = slot == Slot::Pop;
+            let on_owner = slot == Slot::Bar(Island::Apps) && place.and_then(|p| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(&s.act, Act::App(app) if app == id));
+            if on_preview || on_owner {
+                let windows: Vec<_> = self.st.preview_windows_on(id, self.screens[n].m.id).iter().map(|w| w.hwnd).collect();
+                if let Some(hwnd) = wheel_window(&windows, self.st.active, delta) {
+                    wins::activate(hwnd);
+                    self.st.active = hwnd;
+                    self.dirty |= topic::APPS;
+                    self.after(Tick::Windows, 80);
+                    return;
+                }
+            }
+        }
         if slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.buttons.wheel {
             if let Some((spot, _)) = place.and_then(|p| self.screens[n].spot(slot, p)) {
                 if let Act::App(id) = &spot.act {
@@ -2105,6 +2119,21 @@ fn wheel_adjusts_volume(surface: Option<&What>, alt: Option<&Act>) -> bool {
     matches!(surface, Some(What::Island(Island::Pill | Island::Status))) || matches!(alt, Some(Act::Open(What::Menu(Menu::Volume))))
 }
 
+/// Pick the next or previous window in a hovered app's preview list.
+fn wheel_window(windows: &[isize], active: isize, delta: i32) -> Option<isize> {
+    if windows.len() < 2 || delta == 0 {
+        return None;
+    }
+    let current = windows.iter().position(|h| *h == active);
+    let next = match (current, delta > 0) {
+        (Some(i), true) => (i + windows.len() - 1) % windows.len(),
+        (Some(i), false) => (i + 1) % windows.len(),
+        (None, true) => windows.len() - 1,
+        (None, false) => 0,
+    };
+    Some(windows[next])
+}
+
 fn volume_wheel_steps(turned: &mut i32, delta: i32, step: u8) -> i32 {
     // Fine wheels send many small steps; retain fractions of a percentage point.
     *turned += delta * i32::from(step);
@@ -2173,6 +2202,19 @@ fn switcher_close_all_key(k: VIRTUAL_KEY, filtering: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_cycles_windows_in_the_preview_order() {
+        let windows = [10, 20, 30];
+        assert_eq!(wheel_window(&windows, 20, -120), Some(30));
+        assert_eq!(wheel_window(&windows, 20, 120), Some(10));
+        assert_eq!(wheel_window(&windows, 30, -120), Some(10));
+        assert_eq!(wheel_window(&windows, 10, 120), Some(30));
+        assert_eq!(wheel_window(&windows, 99, -120), Some(10));
+        assert_eq!(wheel_window(&windows, 99, 120), Some(30));
+        assert_eq!(wheel_window(&windows[..1], 10, -120), None);
+        assert_eq!(wheel_window(&windows, 20, 0), None);
+    }
 
     #[test]
     fn screenshot_hover_keeps_the_current_popup() {
