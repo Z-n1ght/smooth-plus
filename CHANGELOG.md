@@ -1,5 +1,17 @@
 # Changes
 
+## 1.0.101 - Smooth Plus by Zn1ght
+
+### English
+
+- Keep file search results visible while the saved index is being refreshed.
+- Stop relaunching the taskbar reservation helper when the bar has not moved; this fixes the cursor repeatedly flashing the busy ring.
+
+### Vietnamese
+
+- Giữ kết quả tìm tệp hiển thị trong khi chỉ mục đã lưu đang được làm mới.
+- Ngừng khởi chạy lại tiến trình phụ giữ chỗ thanh tác vụ khi thanh không đổi vị trí; sửa lỗi con trỏ chớp vòng xoay liên tục.
+
 ## 1.0.100 - Smooth Plus by Zn1ght
 
 ### English

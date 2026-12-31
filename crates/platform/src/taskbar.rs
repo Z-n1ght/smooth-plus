@@ -192,6 +192,7 @@ pub fn settle() {
 /// Reserves a strip along the screen edge, so maximised windows do not go under the bar.
 pub struct Strip {
     hwnd: isize,
+    last: Option<[i64; 6]>,
 }
 impl Strip {
     pub fn new(hwnd: isize, message: u32) -> Strip {
@@ -200,9 +201,9 @@ impl Strip {
             d.uCallbackMessage = message;
             unsafe { SHAppBarMessage(ABM_NEW, &mut d) };
         });
-        Strip { hwnd }
+        Strip { hwnd, last: None }
     }
-    pub fn set(&self, m: &crate::util::Monitor, edge: smooth_core::config::Edge, thickness: i32) {
+    pub fn set(&mut self, m: &crate::util::Monitor, edge: smooth_core::config::Edge, thickness: i32) {
         use smooth_core::config::Edge;
         let (abe, left, top, right, bottom) = match edge {
             Edge::Top => (ABE_TOP, m.x, m.y, m.x + m.w, m.y + thickness),
@@ -211,6 +212,12 @@ impl Strip {
             Edge::Right => (ABE_RIGHT, m.x + m.w - thickness, m.y, m.x + m.w, m.y + m.h),
         };
         let strip = [self.hwnd as i64, abe as i64, left as i64, top as i64, right as i64, bottom as i64];
+        // `reserve` runs on every look, but a strip that has not moved needs no new process:
+        // starting one makes Windows briefly show the arrow-with-ring "app starting" cursor.
+        if self.last == Some(strip) {
+            return;
+        }
+        self.last = Some(strip);
         ask(move || send_out(strip));
     }
 }

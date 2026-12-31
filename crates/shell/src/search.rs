@@ -235,6 +235,16 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     h
 }
 
+/// Progress-only index updates have no hit snapshot. Keep the last complete
+/// result set visible until a replacement snapshot (including an empty final one) arrives.
+pub fn replace_file_hits(results: &mut Vec<Hit>, files: &[smooth_platform::files::Hit], refreshing: bool) {
+    if refreshing && files.is_empty() {
+        return;
+    }
+    results.retain(|h| !matches!(h.icon, IconRef::File(_)));
+    results.extend(files.iter().map(file_hit));
+}
+
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
@@ -551,5 +561,17 @@ mod tests {
         let after = refresh(&st, "notep", &prev);
         assert!(!after.iter().any(|h| matches!(&h.act, Act::Launch(id) if id == "notepad")));
         assert!(after.iter().any(|h| matches!(&h.icon, IconRef::File(p) if p == r"C:\notes.txt")));
+    }
+
+    #[test]
+    fn file_progress_does_not_clear_the_last_snapshot_but_final_empty_does() {
+        let file = smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false };
+        let mut hits = vec![file_hit(&file)];
+
+        replace_file_hits(&mut hits, &[], true);
+        assert!(hits.iter().any(|h| matches!(&h.icon, IconRef::File(p) if p == r"C:\notes.txt")));
+
+        replace_file_hits(&mut hits, &[], false);
+        assert!(hits.iter().all(|h| !matches!(h.icon, IconRef::File(_))));
     }
 }

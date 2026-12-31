@@ -278,7 +278,9 @@ impl Overlay {
             return;
         }
         let height = (layout::strip(st, self.ctx) * self.scale).round() as i32;
-        self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, st.edge(self.m.id), height);
+        let edge = st.edge(self.m.id);
+        let Self { strip, show, m, .. } = self;
+        strip.get_or_insert_with(|| Strip::new(*show, win::STRIP)).set(m, edge, height);
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {

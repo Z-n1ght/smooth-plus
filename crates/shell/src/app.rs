@@ -1263,11 +1263,10 @@ impl App {
                 if st.cfg.search.files && st.file_turn == turn && st.search_query() == q {
                     st.file_indexed |= update.indexed;
                     let selected = st.results.get(st.selected).map(|h| h.icon.clone());
-                    st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
-                    st.results.extend(update.hits.iter().map(crate::search::file_hit));
+                    crate::search::replace_file_hits(&mut st.results, &update.hits, update.refreshing);
                     crate::search::sort(&mut st.results);
                     update.hits.clear();
-                    st.file_searching = !update.finished;
+                    st.file_searching = !update.finished || update.refreshing;
                     st.files = update;
                     let indices = crate::search::indices(st);
                     if let Some(i) = indices.iter().copied().find(|i| selected.as_ref() == Some(&st.results[*i].icon)) {
