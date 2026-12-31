@@ -283,6 +283,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("System tray", g::BELL, Act::Goto(Page::TrayAlerts, 0)),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
+        ("Hibernate", g::MOON, Act::Session(Session::Hibernate)),
         ("Restart", g::RESTART, Act::Session(Session::Restart)),
         ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
         ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
@@ -342,6 +343,7 @@ pub fn sort(v: &mut [Hit]) {
 pub fn indices(st: &State) -> Vec<usize> {
     st.results.iter().enumerate().filter(|(_, h)| matches!(h.icon, IconRef::File(_)) == st.search_files).map(|(i, _)| i).collect()
 }
+#[cfg(test)]
 pub fn page(st: &State) -> Vec<usize> {
     indices(st).into_iter().skip(st.search_page * crate::views::start::ROWS).take(crate::views::start::ROWS).collect()
 }

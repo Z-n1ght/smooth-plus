@@ -340,6 +340,7 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             None,
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
+            i(g::MOON, tr("Hibernate"), Act::Session(Session::Hibernate)),
             i(g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
             None,
             i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),

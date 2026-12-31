@@ -142,7 +142,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         let top = if st.bar_search { 0.0 } else { 48.0 + 12.0 };
         let apps = st.results.iter().filter(|h| !matches!(h.icon, IconRef::File(_))).count();
         let files = st.results.len() - apps;
-        let rows = apps.max(files).min(ROWS).max(3);
+        let rows = apps.max(files).clamp(3, ROWS);
         return (800.0f32.min(ctx.w - 24.0), PAD + top + 34.0 + 30.0 + ROW * rows as f32 + 12.0 + 20.0 + PAD);
     }
     let pins = pins(st).tiles(st.open_folder).map_or(1, |p| p.len()).div_ceil(COLS).clamp(1, 3) as f32;

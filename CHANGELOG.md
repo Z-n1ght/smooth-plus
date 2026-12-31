@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.114 - Smooth Plus by Zn1ght
+
+### English
+
+- Add Hibernate to the power menu.
+
+### Vietnamese
+
+- Thêm chức năng Ngủ đông vào menu nguồn.
+
 ## 1.0.113 - Smooth Plus by Zn1ght
 
 ### English

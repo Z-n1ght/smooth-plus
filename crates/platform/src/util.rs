@@ -452,6 +452,11 @@ pub mod session {
         // process veto the user's direct Sleep command.
         std::thread::spawn(|| unsafe { SetSuspendState(false, true, false) });
     }
+    pub fn hibernate() {
+        let _ = allow();
+        // Explicitly request hibernation rather than sleep.
+        std::thread::spawn(|| unsafe { SetSuspendState(true, true, false) });
+    }
     pub fn restart() {
         let _ = allow();
         unsafe {
