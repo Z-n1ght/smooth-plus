@@ -25,11 +25,13 @@ struct Directory {
 #[derive(serde::Serialize, serde::Deserialize)]
 struct StoredIndex {
     version: u32,
+    indexed: bool,
     directories: Vec<(PathBuf, Directory)>,
 }
 #[derive(Default)]
 struct Index {
     directories: std::collections::HashMap<PathBuf, Directory>,
+    indexed: bool,
 }
 
 static INDEX: OnceLock<Mutex<Index>> = OnceLock::new();
@@ -41,6 +43,7 @@ pub struct Update {
     pub skipped: u64,
     pub finished: bool,
     pub limited: bool,
+    pub indexed: bool,
 }
 
 /// Search personal folders first, then other local/removable drives, and the system drive last.
@@ -73,7 +76,7 @@ impl Index {
         if saved.version != 1 {
             return Self::default();
         }
-        Self { directories: saved.directories.into_iter().collect() }
+        Self { directories: saved.directories.into_iter().collect(), indexed: saved.indexed }
     }
 
     fn save(&self) {
@@ -81,7 +84,7 @@ impl Index {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let saved = StoredIndex { version: 1, directories: self.directories.iter().map(|(p, d)| (p.clone(), d.clone())).collect() };
+        let saved = StoredIndex { version: 1, indexed: self.indexed, directories: self.directories.iter().map(|(p, d)| (p.clone(), d.clone())).collect() };
         if let Ok(bytes) = serde_json::to_vec(&saved) {
             let _ = smooth_core::store::write_atomic(&path, &bytes);
         }
@@ -188,26 +191,54 @@ pub fn search_indexed(query: &str, roots: &[PathBuf], max: usize, current: impl 
     }
     let index = INDEX.get_or_init(|| Mutex::new(Index::load()));
     let Ok(mut index) = index.lock() else { return };
+    if !index.indexed {
+        emit(Update { finished: true, ..Default::default() });
+        return;
+    }
+    refresh_index(&mut index, query, roots, max, &current, false, &mut emit);
+}
+
+/// Whether a complete local index has already been saved.
+pub fn index_ready() -> bool {
+    INDEX.get_or_init(|| Mutex::new(Index::load())).lock().map(|index| index.indexed).unwrap_or(false)
+}
+
+/// Build the local index after the user explicitly asks. Once saved, normal searches
+/// reuse it and refresh changed directories without asking again.
+pub fn build_index(query: &str, roots: &[PathBuf], max: usize, current: impl Fn() -> bool, mut emit: impl FnMut(Update)) {
+    if max == 0 || !current() {
+        return;
+    }
+    let index = INDEX.get_or_init(|| Mutex::new(Index::load()));
+    let Ok(mut index) = index.lock() else { return };
+    refresh_index(&mut index, query, roots, max, &current, true, &mut emit);
+}
+
+fn refresh_index(index: &mut Index, query: &str, roots: &[PathBuf], max: usize, current: &impl Fn() -> bool, initial: bool, emit: &mut impl FnMut(Update)) {
     let (hits, limited) = index.hits(query, roots, max);
-    emit(Update { hits, limited, finished: false, ..Default::default() });
+    emit(Update { hits, limited, indexed: index.indexed, finished: false, ..Default::default() });
     let (mut visited, mut skipped, mut changed, mut sent) = (0, 0, false, Instant::now());
     for root in roots {
         if !current() {
             return;
         }
-        index.refresh_dir(root, &current, &mut visited, &mut skipped, &mut changed);
+        index.refresh_dir(root, current, &mut visited, &mut skipped, &mut changed);
         if sent.elapsed() >= Duration::from_millis(300) && current() {
             let (hits, limited) = index.hits(query, roots, max);
-            emit(Update { hits, visited, skipped, finished: false, limited });
+            emit(Update { hits, visited, skipped, finished: false, limited, indexed: index.indexed });
             sent = Instant::now();
         }
     }
     if current() {
+        if initial {
+            index.indexed = true;
+            changed = true;
+        }
         if changed {
             index.save();
         }
         let (hits, limited) = index.hits(query, roots, max);
-        emit(Update { hits, visited, skipped, finished: true, limited });
+        emit(Update { hits, visited, skipped, finished: true, limited, indexed: index.indexed });
     }
 }
 

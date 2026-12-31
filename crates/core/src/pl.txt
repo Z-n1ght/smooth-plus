@@ -1,4 +1,7 @@
 Windows did not allow it = Windows na to nie pozwolił
+Load search data = Załaduj dane wyszukiwania
+Loading search data… = Ładowanie danych wyszukiwania…
+Build the local file-name index once = Jednorazowo utwórz lokalny indeks nazw plików
 Copied = Skopiowano
 That did not work = Nie udało się
 Connected. The limits appear after its next answer. = Połączono. Limity pojawią się po jego następnej odpowiedzi.

@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.82 - Smooth Plus by Zn1ght
+
+### English
+
+- Add a button to explicitly build the local file-name search index for the first time.
+
+### Vietnamese
+
+- Thêm nút để người dùng chủ động nạp chỉ mục tên tệp tìm kiếm lần đầu.
+
 ## 1.0.81 - Smooth Plus by Zn1ght
 
 ### English

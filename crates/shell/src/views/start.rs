@@ -343,19 +343,26 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.icon_button(next, g::RIGHT, tr("Next page"), Act::SearchPage(1));
     }
     ui.center(&format!("{}/{}", st.search_page + 1, pages), paging, 11.5, 400, c.dim);
-    let status = a.cut_top(24.0).inset(4.0, 0.0);
-    let progress = if !st.cfg.search.files {
-        tr("File search is switched off in Settings").into()
-    } else if st.shown_draft(Field::Search).trim().chars().count() < 2 {
-        tr("Type at least two characters to search files").into()
-    } else if st.files.limited {
-        tr("Showing the first 500 file matches; narrow your search").into()
-    } else if st.file_searching || !st.files.finished {
-        format!("{} · {} {} · {} {}", tr("Scanning file names…"), st.files.visited, tr("items checked"), st.files.skipped, tr("folders or links skipped"))
+    let status = a.cut_top(30.0);
+    if !st.cfg.search.files {
+        ui.text(tr("File search is switched off in Settings"), status.inset(4.0, 0.0), 11.5, 400, c.dim);
+    } else if st.file_indexing {
+        ui.text(&format!("{} · {} {}", tr("Loading search data…"), st.files.visited, tr("items checked")), status.inset(4.0, 0.0), 11.5, 400, c.dim);
+    } else if !st.file_indexed {
+        ui.button(status.inset(4.0, 1.0).cut_left(190.0), None, tr("Load search data"), Kind::Primary, Act::IndexFiles);
+        ui.text(tr("Build the local file-name index once"), status.inset(204.0, 0.0), 11.5, 400, c.dim);
     } else {
-        format!("{} · {} {} · {} {}", tr("File scan finished"), st.files.visited, tr("items checked"), st.files.skipped, tr("folders or links skipped"))
-    };
-    ui.text(&progress, status, 11.5, 400, c.dim);
+        let progress = if st.shown_draft(Field::Search).trim().chars().count() < 2 {
+            tr("Type at least two characters to search files").into()
+        } else if st.files.limited {
+            tr("Showing the first 500 file matches; narrow your search").into()
+        } else if st.file_searching || !st.files.finished {
+            format!("{} · {} {} · {} {}", tr("Scanning file names…"), st.files.visited, tr("items checked"), st.files.skipped, tr("folders or links skipped"))
+        } else {
+            format!("{} · {} {} · {} {}", tr("File scan finished"), st.files.visited, tr("items checked"), st.files.skipped, tr("folders or links skipped"))
+        };
+        ui.text(&progress, status.inset(4.0, 0.0), 11.5, 400, c.dim);
+    }
     let mut foot = a.cut_bottom(20.0);
     for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
         let w = ui.p.measure(key, 11.0, 600) + 12.0;

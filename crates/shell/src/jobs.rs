@@ -61,6 +61,7 @@ pub enum Msg {
     Name(String, String),
     Recent(Vec<(String, String)>),
     Files(u64, String, os::files::Update),
+    IndexFiles(u64, os::files::Update),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
@@ -352,6 +353,22 @@ pub fn files(link: &Link, query: String, turn: u64) {
                 }
             });
         }
+    });
+}
+
+pub fn index_files(link: &Link, turn: u64) {
+    let link = link.clone();
+    thread("file-index", move || {
+        unsafe {
+            use windows::Win32::System::Threading::*;
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+        }
+        let current = || QUERY.load(SeqCst) == turn;
+        os::files::build_index("", &os::files::roots(), 500, current, |update| {
+            if current() {
+                link.send(Msg::IndexFiles(turn, update));
+            }
+        });
     });
 }
 

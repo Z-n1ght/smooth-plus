@@ -107,6 +107,15 @@ impl App {
                 self.focus = None;
                 self.dirty |= topic::SEARCH;
             }
+            Act::IndexFiles => {
+                if !self.st.file_indexing && !self.st.file_indexed {
+                    self.st.file_turn = crate::jobs::cancel_files();
+                    self.st.file_indexing = true;
+                    self.st.files = Default::default();
+                    crate::jobs::index_files(&self.link, self.st.file_turn);
+                    self.dirty |= topic::SEARCH;
+                }
+            }
             Act::SearchPage(by) => {
                 let page = (self.st.search_page as isize + by).max(0) as usize;
                 crate::search::select_page(&mut self.st, page);

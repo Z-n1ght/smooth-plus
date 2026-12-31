@@ -1265,6 +1265,7 @@ impl App {
             }
             Msg::Files(turn, q, mut update) => {
                 if st.cfg.search.files && st.file_turn == turn && st.search_query() == q {
+                    st.file_indexed |= update.indexed;
                     let selected = st.results.get(st.selected).map(|h| h.icon.clone());
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(update.hits.iter().map(crate::search::file_hit));
@@ -1279,6 +1280,17 @@ impl App {
                     } else {
                         let page = st.search_page;
                         crate::search::select_page(st, page);
+                    }
+                    self.dirty |= topic::SEARCH;
+                }
+            }
+            Msg::IndexFiles(turn, update) => {
+                if st.file_turn == turn {
+                    st.file_indexing = !update.finished;
+                    st.file_indexed |= update.indexed;
+                    st.files = update;
+                    if st.file_indexed && !st.search_query().trim().is_empty() {
+                        jobs::files(&self.link, st.search_query(), st.file_turn);
                     }
                     self.dirty |= topic::SEARCH;
                 }
