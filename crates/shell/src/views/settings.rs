@@ -739,7 +739,7 @@ fn overview(l: &mut List) {
             String::new(),
         ),
         (g::LEFT, tr("Hide by itself").into(), tr("Come back when the pointer touches the edge").into(), None, Act::Goto(Page::Taskbar, 0), hide_name.into()),
-        (g::DOWNLOAD, tr("Start with Windows").into(), tr("Open automatically after signing in").into(), Some(st.autostart), Act::Autostart(!st.autostart), String::new()),
+        (g::DOWNLOAD, tr("Start with Windows").into(), tr("Launch directly when your account signs in").into(), Some(st.autostart), Act::Autostart(!st.autostart), String::new()),
         (
             g::SCREEN,
             tr("Presentation mode").into(),

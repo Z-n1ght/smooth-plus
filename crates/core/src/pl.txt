@@ -467,6 +467,7 @@ Everything here can be undone with one click. = Wszystko cofniesz jednym klikni�
 Windows key and Alt+Tab = Klawisz Windows i Alt+Tab
 Open Start and the window switcher from here = Otwierają Start i przełącznik okien z tego programu
 Be there right after signing in = Będzie gotowy zaraz po zalogowaniu
+Launch directly when your account signs in = Uruchom bezpośrednio po zalogowaniu użytkownika
 in use = w użyciu
 Download = Pobieranie
 Upload = Wysyłanie

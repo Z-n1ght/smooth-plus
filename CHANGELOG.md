@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.88 - Smooth Plus by Zn1ght
+
+### English
+
+- Avoid waiting for Explorer during startup and use Windows' direct sign-in Run entry for opt-in startup.
+
+### Vietnamese
+
+- Bỏ thời gian chờ Explorer khi khởi động và dùng mục Run trực tiếp khi đăng nhập nếu người dùng bật tự khởi động.
+
 ## 1.0.87 - Smooth Plus by Zn1ght
 
 ### English

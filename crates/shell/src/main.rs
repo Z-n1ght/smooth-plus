@@ -31,15 +31,15 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows::Win32::UI::HiDpi::*;
 
+/// Let Explorer recover its taskbar if startup failed before the first frame.
+const RECOVERY_PATIENCE: Duration = Duration::from_secs(2);
+
 const HELP: &str = "smooth [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
   --quit        end the running copy
   --restore     bring the Windows taskbar back
   --version";
-
-/// How long to wait for Explorer where there is nothing else to do.
-const PATIENCE: Duration = Duration::from_secs(2);
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -121,7 +121,9 @@ fn run(trial: bool, boot: bool) {
     let how = app::Run { trial, hands_off: var("SMOOTH_TEST").is_some(), screens };
     if !trial {
         // A copy that did not end properly may have left the taskbar hidden.
-        taskbar::give_back(PATIENCE);
+        // Queue any crash-recovery restore, but don't hold the user's startup
+        // behind Explorer for two seconds before the first Smooth frame.
+        taskbar::give_back(Duration::ZERO);
         guard::start();
     }
     let before = std::panic::take_hook();
@@ -134,14 +136,14 @@ fn run(trial: bool, boot: bool) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
             if !trial {
-                taskbar::give_back(PATIENCE);
+                taskbar::give_back(RECOVERY_PATIENCE);
             }
             install::failed(&e);
             std::process::exit(1);
         }
         Err(_) => {
             if !trial {
-                taskbar::give_back(PATIENCE);
+                taskbar::give_back(RECOVERY_PATIENCE);
             }
             std::process::exit(guard::PANIC as i32);
         }

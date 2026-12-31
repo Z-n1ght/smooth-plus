@@ -40,23 +40,29 @@ fn startup_link() -> windows::core::Result<PathBuf> {
 const STARTUP_APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
 
 pub fn autostart() -> bool {
-    if cfg!(feature = "msi") {
-        let disabled = util::reg_bytes(HKEY_CURRENT_USER, STARTUP_APPROVED, "Smooth Plus.lnk").is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
-        return !disabled && startup_link().is_ok_and(|p| p.is_file());
+    // Migrate older MSI installs from the Startup folder to the direct Run
+    // entry. Keep the user's previous opt-in/opt-out choice.
+    if cfg!(feature = "msi")
+        && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_none()
+        && !util::reg_bytes(HKEY_CURRENT_USER, STARTUP_APPROVED, "Smooth Plus.lnk").is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0))
+        && startup_link().is_ok_and(|p| p.is_file())
+    {
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\" --boot", exe().display()));
+        if let Ok(link) = startup_link() {
+            let _ = std::fs::remove_file(link);
+        }
     }
     let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
     !off && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some()
 }
 pub fn set_autostart(on: bool) -> Done {
     if cfg!(feature = "msi") {
-        let link = startup_link()?;
-        if on {
-            apps::write_link(&link, &exe().to_string_lossy(), "", tr("A shell for Windows 11"))?;
-        } else if link.exists() {
-            std::fs::remove_file(&link).map_err(wrong)?;
+        if let Ok(link) = startup_link() {
+            if link.exists() {
+                std::fs::remove_file(link).map_err(wrong)?;
+            }
         }
         util::reg_delete(HKEY_CURRENT_USER, STARTUP_APPROVED, "Smooth Plus.lnk");
-        return Ok(());
     }
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
