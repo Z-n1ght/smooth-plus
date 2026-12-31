@@ -1947,7 +1947,7 @@ impl App {
             }
             Key::VolumeUp => self.volume(2),
             Key::VolumeDown => self.volume(-2),
-            Key::Lock(num, on) => self.hint(crate::ui::g::KEYBOARD, if num { "Num Lock" } else { "Caps Lock" }, if on { tr("On") } else { tr("Off") }),
+            Key::Lock(num, on) => self.say(if num { "Num Lock" } else { "Caps Lock" }, if on { tr("On") } else { tr("Off") }),
             Key::System => {
                 let at = crate::acts::At { monitor: self.screens.first().map_or(0, |s| s.m.id), slot: Slot::Bar(Island::Status), from: Rect::default(), x: 0.0, y: 0.0 };
                 self.act(Act::WinX, at);

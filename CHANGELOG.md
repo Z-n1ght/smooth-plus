@@ -1,5 +1,35 @@
 # Changes
 
+## 1.0.118 - Smooth Plus by Zn1ght
+
+### English
+
+- Detect lock-key changes reliably while typing in search.
+
+### Vietnamese
+
+- Nhận Caps Lock và Num Lock ổn định khi đang gõ trong ô tìm kiếm.
+
+## 1.0.117 - Smooth Plus by Zn1ght
+
+### English
+
+- Keep Caps Lock and Num Lock toasts above the open search panel.
+
+### Vietnamese
+
+- Hiện thông báo Caps Lock và Num Lock phía trên bảng tìm kiếm đang mở.
+
+## 1.0.116 - Smooth Plus by Zn1ght
+
+### English
+
+- Show Caps Lock and Num Lock changes in a taskbar toast.
+
+### Vietnamese
+
+- Hiện thông báo Caps Lock và Num Lock ở cạnh phải taskbar.
+
 ## 1.0.115 - Smooth Plus by Zn1ght
 
 ### English

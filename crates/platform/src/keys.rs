@@ -325,9 +325,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         SNIP.store(GetTickCount64(), Relaxed);
                     }
                     if matches!(v, VK_CAPITAL | VK_NUMLOCK) && LOCKS.load(Relaxed) {
-                        // Asked when it is let go as well: only a thread that asks is told how the key stands the next time.
+                        // GetAsyncKeyState can already report a key as held when the target field
+                        // handled the event. Track repeats from the hook stream instead.
                         let was = GetKeyState(v.0 as i32) & 1 != 0;
-                        if down && !held(v) {
+                        if down && !m.down[v.0 as usize & 255] {
                             // The key has not done its work yet.
                             if let Some(p) = post.as_ref() {
                                 p(Key::Lock(v == VK_NUMLOCK, !was));

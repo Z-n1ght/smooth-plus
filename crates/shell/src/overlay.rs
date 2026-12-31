@@ -180,6 +180,8 @@ pub struct Overlay {
     pub side: Side,
     /// The pill is out without the others, so it takes the middle of the screen.
     alone: bool,
+    /// A toast above an open panel is temporarily lifted out of the taskbar layer.
+    toast_lifted: bool,
     /// What was out of sight goes to its new place unseen.
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
@@ -244,6 +246,7 @@ impl Overlay {
             region: vec![],
             side: Side::Here,
             alone: false,
+            toast_lifted: false,
             unseen: false,
             kept_off: false,
             hide_at: None,
@@ -359,6 +362,17 @@ impl Overlay {
             Some((_, row)) => row.clone(),
             None => layout::islands(st, &sh, &mut self.ctx, grown),
         };
+        let toast_over_panel = panel.is_some() && st.pill() == Pill::Toast;
+        if toast_over_panel {
+            let size = views::bar::size(st, &sh, self.ctx, Island::Pill);
+            let anchor = if st.edge(self.m.id).vertical() { rect(self.ctx.w / 2.0, self.ctx.h / 2.0, 0.0, 0.0) } else { rect(self.ctx.w, 0.0, 0.0, 0.0) };
+            let popup = layout::popover(st, self.ctx, anchor, size);
+            if let Some((_, r)) = places.iter_mut().find(|(i, _)| *i == Island::Pill) {
+                *r = popup;
+            } else {
+                places.push((Island::Pill, popup));
+            }
+        }
         if self.strip.is_some() && wrapped != (self.ctx.wrapped != 0) {
             self.reserve(st, true);
         }
@@ -382,7 +396,7 @@ impl Overlay {
                 }
             }
         }
-        if self.alone {
+        if self.alone && !toast_over_panel {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 if vertical {
                     p.1.y = ((self.ctx.h - p.1.h) / 2.0).round();
@@ -424,9 +438,13 @@ impl Overlay {
         for (i, r) in &places {
             let separate = st.cfg.bar.geometry.shape == BarShape::Islands
                 || st.surfaces().tiles.contains_key(i)
-                || (*i == Island::Pill && (st.home_popup() || self.side == Side::Pill))
+                || (*i == Island::Pill && (toast_over_panel || st.home_popup() || self.side == Side::Pill))
                 || drag.is_some_and(|d| d.item() == *i);
-            let what = panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i));
+            let what = if toast_over_panel && *i == Island::Pill {
+                What::Island(Island::Pill)
+            } else {
+                panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i))
+            };
             match old.iter().position(|b| b.0 == *i) {
                 Some(k) => {
                     let (_, mut s) = old.remove(k);
@@ -584,6 +602,30 @@ impl Overlay {
                 let controls = s.page.out.spots.iter().map(|spot| spot.r).collect();
                 self.settings.place(s.rect, self.scale, controls)?;
             }
+        }
+        if toast_over_panel {
+            if let Some((_, s)) = self.bar.iter().find(|(i, _)| *i == Island::Pill) {
+                if !self.toast_lifted {
+                    if let Some(k) = self.carriers.iter().position(|(i, _)| *i == Island::Pill) {
+                        let (_, carrier) = self.carriers.remove(k);
+                        self.bars.Children()?.Remove(&carrier.visual)?;
+                    }
+                    self.bars.Children()?.Remove(&s.glass.root)?;
+                    self.toast_lifted = true;
+                } else {
+                    self.panels.Children()?.Remove(&s.glass.root)?;
+                }
+                self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+            }
+        } else if self.toast_lifted {
+            if let Some((_, s)) = self.bar.iter().find(|(i, _)| *i == Island::Pill) {
+                self.panels.Children()?.Remove(&s.glass.root)?;
+                self.bars.Children()?.InsertAtTop(&s.glass.root)?;
+                let carrier = Carrier::new(&self.gfx, &s.glass)?;
+                self.bars.Children()?.InsertAtTop(&carrier.visual)?;
+                self.carriers.push((Island::Pill, carrier));
+            }
+            self.toast_lifted = false;
         }
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
         if self.cargo.is_none() {

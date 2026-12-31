@@ -1573,7 +1573,8 @@ impl App {
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
-        let locks = self.st.cfg.bar.home_tile.changes;
+        // Always watch lock keys so their status can be shown in the taskbar toast.
+        let locks = on;
         keys::LOCKS.store(on && locks, Relaxed);
         if on && (g.win_key || g.alt_tab || g.media_keys || clips || locks) {
             keys::start(self.link.post(Msg::Key));
