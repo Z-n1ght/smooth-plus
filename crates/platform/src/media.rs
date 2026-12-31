@@ -12,6 +12,33 @@ use windows::Storage::Streams::*;
 type Session = GlobalSystemMediaTransportControlsSession;
 type Manager = GlobalSystemMediaTransportControlsSessionManager;
 
+/// What the media widget can currently learn from Windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Status {
+    #[default]
+    Starting,
+    /// The Windows media-session manager could not be reached; it will be retried.
+    Unavailable,
+    /// Windows currently reports no media sessions.
+    NoSessions,
+    /// A session exists, but it has no readable track title.
+    NoTrack,
+    /// Track metadata is available.
+    Available,
+}
+
+fn status(sessions: usize, has_track: bool, query_failed: bool) -> Status {
+    if query_failed {
+        Status::Unavailable
+    } else if sessions == 0 {
+        Status::NoSessions
+    } else if has_track {
+        Status::Available
+    } else {
+        Status::NoTrack
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Track {
     pub app: String,
@@ -223,11 +250,31 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
     })
 }
 
-pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Sender<Cmd> {
+pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, post_status: Post<Status>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
     crate::util::thread("media", move || {
-        let Ok(m) = Manager::RequestAsync().and_then(|a| a.join()) else { return };
+        let mut reported = Status::Starting;
+        post_status(reported);
+        let mut wait = std::time::Duration::from_secs(1);
+        let m = loop {
+            match Manager::RequestAsync().and_then(|a| a.join()) {
+                Ok(m) => break m,
+                Err(_) => {
+                    if reported != Status::Unavailable {
+                        reported = Status::Unavailable;
+                        post_status(reported);
+                    }
+                    match rx.recv_timeout(wait) {
+                        Ok(Cmd::Toggle | Cmd::Next | Cmd::Prev | Cmd::Seek(_) | Cmd::Other | Cmd::Preview(_, _)) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                        Ok(Cmd::Sessions | Cmd::Changed | Cmd::Song | Cmd::Players) => {}
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                    }
+                    wait = (wait * 2).min(std::time::Duration::from_secs(30));
+                }
+            }
+        };
+        let mut wait = std::time::Duration::from_secs(3);
         let send = own.clone();
         let _ = m.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
             let _ = send.send(Cmd::Sessions);
@@ -248,8 +295,19 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         let mut sequence = 0;
         let mut all: Vec<Session> = vec![];
         loop {
+            let mut query_failed = false;
             if cmd == Cmd::Sessions {
-                all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
+                match m.GetSessions() {
+                    Ok(sessions) => all = sessions.into_iter().collect(),
+                    Err(_) => {
+                        all.clear();
+                        query_failed = true;
+                        if reported != Status::Unavailable {
+                            reported = Status::Unavailable;
+                            post_status(reported);
+                        }
+                    }
+                }
                 // A stale preview click must never control a replacement session.
                 transports = all
                     .iter()
@@ -277,7 +335,16 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 picked = Some(name(&all[(at + 1) % all.len()]));
             }
             if matches!(cmd, Cmd::Sessions | Cmd::Other) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| m.GetCurrentSession().ok());
+                let chosen = picked
+                    .as_ref()
+                    .and_then(|p| all.iter().find(|s| name(s) == *p).cloned())
+                    .or_else(|| m.GetCurrentSession().ok())
+                    .or_else(|| {
+                        all.iter()
+                            .find(|s| s.GetPlaybackInfo().and_then(|info| info.PlaybackStatus()).is_ok_and(|state| state == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing))
+                            .cloned()
+                    })
+                    .or_else(|| all.first().cloned());
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());
@@ -313,10 +380,17 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 last = now.clone();
                 post(now);
             }
-            cmd = match rx.recv() {
+            let next_status = status(all.len(), last.is_some(), query_failed);
+            if reported != next_status {
+                reported = next_status;
+                post_status(reported);
+            }
+            cmd = match rx.recv_timeout(wait) {
                 Ok(c) => c,
-                Err(_) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Cmd::Sessions,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
             };
+            wait = std::time::Duration::from_secs(3);
             // Players announce every change several times over.
             while cmd == Cmd::Changed {
                 match rx.try_recv() {
@@ -327,4 +401,17 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         }
     });
     tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_status_says_why_no_widget_can_be_shown() {
+        assert_eq!(status(0, false, false), Status::NoSessions);
+        assert_eq!(status(1, false, false), Status::NoTrack);
+        assert_eq!(status(1, true, false), Status::Available);
+        assert_eq!(status(1, true, true), Status::Unavailable);
+    }
 }

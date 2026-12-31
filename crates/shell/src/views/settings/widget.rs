@@ -14,6 +14,15 @@ pub(super) fn rows(l: &mut List) {
         appearance::choices(l, group.iter().map(|&t| (tile(t).1, t == i, Command::Widget(t))).collect());
     }
     l.switch(tr("Show on the bar"), tile(i).1, bar.shows(i), Act::Set(Rc::new(move |c| c.bar.toggle_widget(i))));
+    if i == Island::Media && bar.shows(i) {
+        l.note(match st.media_status {
+            smooth_platform::media::Status::Starting => tr("Checking Windows media sessions…"),
+            smooth_platform::media::Status::Unavailable => tr("Windows media access is unavailable. Smooth will retry automatically."),
+            smooth_platform::media::Status::NoSessions => tr("No Windows media session found. Start a track in a player that exposes Windows media controls."),
+            smooth_platform::media::Status::NoTrack => tr("A media session was found, but no track title is available. Try another player."),
+            smooth_platform::media::Status::Available => tr("Windows is providing track information."),
+        });
+    }
     match i {
         Island::Network => network(l),
         Island::Disk => disk(l),

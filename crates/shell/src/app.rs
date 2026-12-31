@@ -285,7 +285,7 @@ impl App {
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
-            media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
+            media: media::start(link.post(Msg::Track), link.post(Msg::Players), link.post(Msg::MediaStatus)),
             net: net::start(link.post(Msg::Net)),
             notes: notify::start(link.post(Msg::Notes)),
             light: power::brightness(link.post(Msg::Screens)),
@@ -1063,6 +1063,10 @@ impl App {
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
+            }
+            Msg::MediaStatus(status) => {
+                st.media_status = status;
+                self.dirty |= topic::MEDIA;
             }
             Msg::Track(t) => {
                 let changed = playback_changed(st.track.as_ref(), t.as_ref());

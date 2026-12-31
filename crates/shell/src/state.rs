@@ -494,6 +494,7 @@ pub struct State {
 
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
+    pub media_status: os::media::Status,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -639,6 +640,7 @@ impl State {
             wanted: Default::default(),
             track: None,
             players: vec![],
+            media_status: os::media::Status::default(),
             cover: None,
             levels: Default::default(),
             sound: Default::default(),

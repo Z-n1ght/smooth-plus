@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.91 - Smooth Plus by Zn1ght
+
+### English
+
+- Retry Windows media access, refresh sessions periodically, and explain why music is not shown.
+
+### Vietnamese
+
+- Tự thử lại khi chưa truy cập được media của Windows, quét phiên định kỳ và hiển thị lý do widget nhạc chưa xuất hiện.
+
 ## 1.0.90 - Smooth Plus by Zn1ght
 
 ### English
