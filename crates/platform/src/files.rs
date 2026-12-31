@@ -439,6 +439,9 @@ mod tests {
         index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed, &mut ScanProgress { last: Instant::now(), emit: &mut |_, _| {} });
         assert!(!changed && visited == 0);
 
+        // Some Windows filesystems/runners expose directory mtimes at whole-second
+        // resolution; make sure the new write crosses that boundary.
+        std::thread::sleep(Duration::from_millis(1_100));
         tree.file("nested/second.txt");
         visited = 0;
         changed = false;

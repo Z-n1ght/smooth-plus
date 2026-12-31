@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.85 - Smooth Plus by Zn1ght
+
+### English
+
+- Make the file-index refresh test robust to coarse directory timestamp resolution on Windows CI.
+
+### Vietnamese
+
+- Sửa test cập nhật chỉ mục để ổn định trên CI Windows có độ phân giải timestamp thư mục thấp.
+
 ## 1.0.84 - Smooth Plus by Zn1ght
 
 ### English
