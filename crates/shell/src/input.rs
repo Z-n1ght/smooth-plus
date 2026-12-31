@@ -55,6 +55,12 @@ pub enum Grab {
         id: String,
         win: isize,
     },
+    /// Reordering equal-sized Quick Settings controls by dragging.
+    QuickReorder {
+        win: isize,
+        source: String,
+        target: Option<String>,
+    },
     /// An app being moved along the bar.
     App {
         id: String,
@@ -135,6 +141,45 @@ impl App {
         self.screens[n].touched(&self.st, self.motion, along);
         self.after(Tick::Reveal, 30);
     }
+    fn track_quick_reorder(&mut self, n: usize, x: f32, y: f32) {
+        let source = match &self.grab {
+            Grab::QuickReorder { source, .. } => source.clone(),
+            _ => return,
+        };
+        let target = self.screens[n]
+            .hit(&self.st, x, y)
+            .filter(|(slot, _)| *slot == Slot::Pop)
+            .and_then(|(slot, place)| place.and_then(|p| self.screens[n].spot(slot, p)))
+            .and_then(|(spot, _)| spot.drag.clone())
+            .filter(|key| same_quick_size(&source, key));
+        if let Grab::QuickReorder { target: current, .. } = &mut self.grab {
+            *current = target;
+        }
+    }
+    fn reorder_quick(&mut self, source: &str, target: &str) {
+        if source == target || !same_quick_size(source, target) {
+            return;
+        }
+        if let (Some(from), Some(to)) = (quick_tile(source), quick_tile(target)) {
+            self.set(|c| {
+                if let (Some(a), Some(b)) = (c.quick.tiles.iter().position(|t| *t == from), c.quick.tiles.iter().position(|t| *t == to)) {
+                    c.quick.tiles.swap(a, b);
+                }
+            });
+        } else if let (Some(from), Some(to)) = (quick_slider(source), quick_slider(target)) {
+            self.set(|c| {
+                if let (Some(a), Some(b)) = (c.quick.sliders.iter().position(|t| *t == from), c.quick.sliders.iter().position(|t| *t == to)) {
+                    c.quick.sliders.swap(a, b);
+                }
+            });
+        } else if let (Some(from), Some(to)) = (quick_card(source), quick_card(target)) {
+            self.set(|c| {
+                if let (Some(a), Some(b)) = (c.quick.cards.iter().position(|t| *t == from), c.quick.cards.iter().position(|t| *t == to)) {
+                    c.quick.cards.swap(a, b);
+                }
+            });
+        }
+    }
     fn moved(&mut self, h: isize, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
         let pos = (self.screens[n].m.x + x, self.screens[n].m.y + y);
@@ -184,6 +229,17 @@ impl App {
                         self.feel(n, Slot::Pop, place, None);
                         self.hide_tip();
                         self.grab = Grab::App { id: key, win: h, initial: self.st.order.clone(), from_menu: true };
+                    }
+                    (Slot::Pop, Some(key))
+                        if far > APP_DRAG
+                            && self.panel() == Some(&What::Quick(Quick::Main))
+                            && (key.starts_with("quick-tile:") || key.starts_with("quick-slider:") || key.starts_with("quick-card:")) =>
+                    {
+                        let (slot, place) = (*slot, *place);
+                        self.hide_tip();
+                        self.feel(n, slot, place, None);
+                        self.grab = Grab::QuickReorder { win: h, source: key, target: None };
+                        self.track_quick_reorder(n, x, y);
                     }
                     (Slot::Bar(Island::Status | Island::Tray) | Slot::Pop, Some(key)) if far > APP_DRAG => {
                         let (slot, place) = (*slot, *place);
@@ -276,7 +332,22 @@ impl App {
                     _ => {}
                 }
             }
+            Grab::QuickReorder { win, .. } if *win == h => self.track_quick_reorder(n, x, y),
             Grab::Slide(s, r, thick) => {
+                let source = quick_slider_key(s);
+                if let Some(source) = source.filter(|_| {
+                    self.screens[n].hit(&self.st, x, y).is_some_and(|(slot, place)| {
+                        slot == Slot::Pop && place.and_then(|p| self.screens[n].spot(slot, p)).and_then(|(spot, _)| spot.drag.as_deref()).is_some_and(|target| target.starts_with("quick-slider:"))
+                    })
+                }) {
+                    let (slot, place) = self.screens[n].hit(&self.st, x, y).unwrap();
+                    let target = place.and_then(|p| self.screens[n].spot(slot, p)).and_then(|(spot, _)| spot.drag.clone());
+                    if same_quick_size(&source, target.as_deref().unwrap_or("")) {
+                        self.grab = Grab::QuickReorder { win: h, source, target };
+                        self.track_quick_reorder(n, x, y);
+                        return;
+                    }
+                }
                 let (s, r, thick) = (s.clone(), *r, *thick);
                 self.slide(&s, r, thick, x);
             }
@@ -330,6 +401,7 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::StartPin { .. } => self.drag_start_pin(n, x, y),
+            Grab::QuickReorder { .. } => {}
             Grab::Tray { .. } => self.drag_tray(n, x, y),
             Grab::App { from_menu: true, .. } => {
                 if self.screens[n].island(Island::Apps).is_some_and(|r| r.contains(x, y)) {
@@ -751,6 +823,12 @@ impl App {
                 self.after(Tick::TileDrag, 32);
             }
         }
+        if button == Button::Left {
+            if let Some(key) = spot.drag.filter(|key| key.starts_with("quick-tile:") || key.starts_with("quick-slider:") || key.starts_with("quick-card:")) {
+                self.st.quick_drag = Some(key);
+                self.dirty |= topic::VIEW;
+            }
+        }
     }
     /// What was pressed gives way and lights up at that point; `None` when it is let go.
     fn feel(&mut self, n: usize, slot: Slot, place: Place, at: Option<(f32, f32)>) {
@@ -794,6 +872,9 @@ impl App {
             self.dirty |= topic::VIEW;
         }
         let grab = std::mem::replace(&mut self.grab, Grab::None);
+        if self.st.quick_drag.take().is_some() {
+            self.dirty |= topic::VIEW;
+        }
         win::capture(None);
         match grab {
             Grab::Press { win, slot, place, label, button: b, drag, .. } if win == h && b == button => {
@@ -867,6 +948,14 @@ impl App {
                         self.act(Act::StartSwap(id, target), At { monitor, slot: Slot::Sheet, from: Rect::default(), x, y });
                     }
                 }
+            }
+            Grab::QuickReorder { win, source, target } => {
+                if button == Button::Left && win == h {
+                    if let Some(target) = target {
+                        self.reorder_quick(&source, &target);
+                    }
+                }
+                self.dirty |= topic::VIEW;
             }
             Grab::App { id, win, initial, from_menu } => {
                 let valid = button == Button::Left && win == h && self.screens[n].island(Island::Apps).is_some_and(|r| r.inset(-8.0, -14.0).contains(x, y));
@@ -946,6 +1035,9 @@ impl App {
             self.dirty |= topic::VIEW;
         }
         self.cancel(Tick::TileDrag);
+        if self.st.quick_drag.take().is_some() {
+            self.dirty |= topic::VIEW;
+        }
         match std::mem::replace(&mut self.grab, Grab::None) {
             Grab::None | Grab::Desktop => {}
             Grab::Press { win, slot, place, .. } => {
@@ -966,6 +1058,7 @@ impl App {
                 self.st.start_drag = None;
                 self.dirty |= topic::VIEW;
             }
+            Grab::QuickReorder { .. } => self.dirty |= topic::VIEW,
             Grab::App { win, initial, .. } => self.cancel_app_drag(win, initial),
             Grab::Row(..) => {
                 self.st.arranging = None;
@@ -2134,6 +2227,32 @@ impl App {
 }
 
 /// Keep the bar shortcut, and also recognize the volume button in hidden icons.
+fn same_quick_size(a: &str, b: &str) -> bool {
+    (a.starts_with("quick-tile:") && b.starts_with("quick-tile:"))
+        || (a.starts_with("quick-slider:") && b.starts_with("quick-slider:"))
+        || (a.starts_with("quick-card:") && b.starts_with("quick-card:"))
+}
+
+fn quick_tile(key: &str) -> Option<smooth_core::config::QuickTile> {
+    smooth_core::config::QuickTile::ALL.iter().copied().find(|tile| key == format!("quick-tile:{tile:?}"))
+}
+
+fn quick_slider(key: &str) -> Option<smooth_core::config::QuickSlider> {
+    smooth_core::config::QuickSlider::ALL.iter().copied().find(|slider| key == format!("quick-slider:{slider:?}"))
+}
+
+fn quick_card(key: &str) -> Option<smooth_core::config::QuickCard> {
+    smooth_core::config::QuickCard::ALL.iter().copied().find(|card| key == format!("quick-card:{card:?}"))
+}
+
+fn quick_slider_key(slide: &Slide) -> Option<String> {
+    match slide {
+        Slide::Brightness(_) => Some("quick-slider:Brightness".into()),
+        Slide::Volume => Some("quick-slider:Volume".into()),
+        _ => None,
+    }
+}
+
 fn wheel_adjusts_volume(surface: Option<&What>, alt: Option<&Act>) -> bool {
     matches!(surface, Some(What::Island(Island::Pill | Island::Status))) || matches!(alt, Some(Act::Open(What::Menu(Menu::Volume))))
 }

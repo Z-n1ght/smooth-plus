@@ -327,8 +327,14 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.p.fill(r, q, self.c.track);
         let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
         self.p.fill(fill, q, self.c.accent);
+        let drag = match &slide {
+            Slide::Brightness(_) => Some("quick-slider:Brightness".into()),
+            Slide::Volume => Some("quick-slider:Volume".into()),
+            _ => None,
+        };
         if let Some(gl) = glyph {
-            self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
+            let held = drag.as_deref().is_some_and(|key| self.st.quick_drag.as_deref() == Some(key));
+            self.p.icon(gl, rect(r.x, r.y, r.h, r.h), if held { 21.0 } else { (r.h * 0.44).min(17.0) }, self.c.on_accent);
         }
         if let Some(text) = value_label {
             self.right(text, rect(r.right() - 48.0, r.y, 40.0, r.h), 12.5, 600, self.c.text);
@@ -338,6 +344,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.glow = None;
         s.value = v;
         s.detail = value_label.unwrap_or("").into();
+        s.drag = drag;
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
         self.p.fill(r, 12.0, self.c.well);

@@ -1,5 +1,49 @@
 # Changes
 
+## 1.0.109 - Smooth Plus by Zn1ght
+
+### English
+
+- Enlarge the full Quick Settings tile background while the tile is held, not only its icon.
+
+### Vietnamese
+
+- Phóng to cả nền ô Quick Settings khi nhấn giữ, không chỉ riêng biểu tượng.
+
+## 1.0.108 - Smooth Plus by Zn1ght
+
+### English
+
+- Enlarge a Quick Settings icon while its tile or slider is held.
+
+### Vietnamese
+
+- Phóng to biểu tượng Quick Settings khi đang nhấn giữ ô hoặc thanh trượt.
+
+## 1.0.107 - Smooth Plus by Zn1ght
+
+### English
+
+- Remove the separate system-button ordering page; reorder those buttons directly on the dock.
+- Allow same-size Quick Settings cards, tiles, and sliders to be reordered by dragging.
+
+### Vietnamese
+
+- Bỏ mục sắp xếp nút hệ thống riêng; kéo thả trực tiếp các nút trên dock.
+- Cho phép kéo đổi vị trí các thẻ, ô và thanh trượt cùng kích thước trong Quick Settings.
+
+## 1.0.106 - Smooth Plus by Zn1ght
+
+### English
+
+- Fit the Quick Settings panel height to the number of shortcut tile rows.
+- Explain how to remove and restore Quick Settings tiles.
+
+### Vietnamese
+
+- Tự co chiều cao Quick Settings theo số hàng ô chức năng đang hiển thị.
+- Hướng dẫn cách gỡ và thêm lại ô chức năng Quick Settings.
+
 ## 1.0.105 - Smooth Plus by Zn1ght
 
 ### English

@@ -2,7 +2,6 @@ use super::*;
 
 pub(super) fn icons(l: &mut List) {
     let t = &l.ui.st.cfg.tray;
-    l.note(tr("Move the Hidden icons row in System button order to choose which side the arrow is on."));
     l.adjust(tr("Tray icon size"), "", t.icon_size.into(), Control::TraySize, " px");
     l.adjust(tr("Icon spacing"), "", t.icon_gap.into(), Control::TrayGap, " px");
     l.adjust(tr("Rows in the menu"), "", t.rows.into(), Control::TrayRows, "");
@@ -38,56 +37,4 @@ pub(super) fn clock(l: &mut List) {
     if t.second_zone {
         l.adjust(tr("UTC offset"), tr("Fixed offset in hours"), t.utc_offset.into(), Control::Zone, " h");
     }
-}
-
-pub(super) fn order(l: &mut List) {
-    use StatusItem::*;
-    l.section(tr("System button order"));
-    let buttons = &l.ui.st.cfg.tray.buttons;
-    for (index, &button) in buttons.iter().enumerate() {
-        let name = match button {
-            Overflow => tr("Hidden icons"),
-            Weather => tr("Weather"),
-            Privacy => tr("Privacy indicators"),
-            Keyboard => tr("Touch keyboard"),
-            Language => tr("Keyboard layout"),
-            Network => tr("Network"),
-            Volume => tr("Volume"),
-            Battery => tr("Battery"),
-            Clock => tr("Date and time"),
-            Bell => tr("Notification bell"),
-            Screenshot => tr("Screenshot"),
-            TaskManager => tr("Task Manager"),
-            Desktop => tr("Show desktop"),
-        };
-        if let Some(mut q) = l.row(name, "", 82.0) {
-            for (pos, glyph, label) in [(Some(index + 1), g::DOWN, tr("Move right")), (index.checked_sub(1), g::UP, tr("Move left"))] {
-                let r = q.cut_right(40.0).center(32.0, 32.0);
-                if let Some(next) = pos.filter(|&x| x < buttons.len()) {
-                    let to = buttons[next];
-                    let change = Act::Set(Rc::new(move |c| {
-                        let list = &mut c.tray.buttons;
-                        if let (Some(a), Some(b)) = (list.iter().position(|v| *v == button), list.iter().position(|v| *v == to)) {
-                            list.swap(a, b);
-                        }
-                        let key = crate::views::system_tray::status_drag(button);
-                        let target = crate::views::system_tray::status_drag(to);
-                        let live: Vec<_> = c.tray.buttons.iter().map(|b| crate::views::system_tray::status_drag(*b)).collect();
-                        smooth_core::tray::place_dock(c, &key, &live, Some((&target, next > index)));
-                        c.tray.arrow_last = c.tray.buttons.last() == Some(&StatusItem::Overflow);
-                    }));
-                    l.ui.icon_button(r, glyph, label, change).detail = name.into();
-                }
-            }
-        }
-    }
-    l.button(
-        tr("System button order"),
-        "",
-        tr("Reset"),
-        Act::Set(Rc::new(|c| {
-            c.tray.buttons = StatusItem::ALL.to_vec();
-            c.tray.dock_order.clear();
-        })),
-    );
 }

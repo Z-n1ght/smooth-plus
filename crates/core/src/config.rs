@@ -33,6 +33,8 @@ choice!(AppVisibility { Default, AlwaysShow, HideWhenClosed, AlwaysHide });
 choice!(StartSort { Recommended, Name, RecentlyUsed, RecentlyInstalled });
 choice!(AppsAs { Grid, List });
 choice!(QuickTile { Quiet, Focus, Theme, Screenshot, ColorPicker, NightLight, Cast, Accessibility, DarkMode, Airplane, Hotspot, Vpn, BatterySaver, Microphones, Project });
+choice!(QuickSlider { Brightness, Volume });
+choice!(QuickCard { Network, Bluetooth, Sound, Power });
 choice!(BarShape { Islands, Joined, Divided });
 choice!(GpuShows { Load, Memory, Temperature });
 choice!(BluetoothIcon { Auto, Mouse, Keyboard, Headphones, Speaker, Gamepad, Phone, Bluetooth });
@@ -848,10 +850,18 @@ pub struct SearchCfg {
 pub struct QuickCfg {
     /// Tiles shown in Quick settings, in their order.
     pub tiles: Vec<QuickTile>,
+    /// Equal-sized sliders shown in Quick settings, in their order.
+    pub sliders: Vec<QuickSlider>,
+    /// Equal-sized wide cards shown in Quick settings, in their order.
+    pub cards: Vec<QuickCard>,
 }
 impl Default for QuickCfg {
     fn default() -> Self {
-        Self { tiles: vec![QuickTile::Quiet, QuickTile::Focus, QuickTile::Theme, QuickTile::Screenshot, QuickTile::ColorPicker, QuickTile::NightLight, QuickTile::Cast, QuickTile::Accessibility] }
+        Self {
+            tiles: vec![QuickTile::Quiet, QuickTile::Focus, QuickTile::Theme, QuickTile::Screenshot, QuickTile::ColorPicker, QuickTile::NightLight, QuickTile::Cast, QuickTile::Accessibility],
+            sliders: QuickSlider::ALL.to_vec(),
+            cards: QuickCard::ALL.to_vec(),
+        }
     }
 }
 impl QuickCfg {

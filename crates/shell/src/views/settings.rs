@@ -1018,13 +1018,14 @@ fn tray_rows(l: &mut List) {
     if t.show_desktop {
         l.adjust(tr("Desktop corner width"), "", t.corner.into(), Control::Corner, " px");
     }
-    tray::order(l);
 }
 
 fn quick_rows(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Quick settings tiles"));
+    l.note(tr("Turn a tile off to remove it from Quick Settings. Turn it back on here to add it again."));
+    l.note(tr("Hold and drag equal-sized Quick Settings controls to rearrange them."));
     for t in smooth_core::config::QuickTile::ALL {
         let label = match t {
             QuickTile::Quiet => tr("Quiet"),

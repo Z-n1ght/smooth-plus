@@ -522,6 +522,8 @@ pub struct State {
     pub notes: Vec<os::notify::Note>,
     /// Start pin being dragged and the candidate swap target; never written until drop.
     pub start_drag: Option<(String, Option<String>)>,
+    /// Quick Settings control currently held for reordering feedback.
+    pub quick_drag: Option<String>,
     /// Which Start folder is open, when one is.
     pub open_folder: Option<u32>,
     /// The Start folder whose name is being typed, if any.
@@ -665,6 +667,7 @@ impl State {
             top: vec![],
             notes: vec![],
             start_drag: None,
+            quick_drag: None,
             open_folder: None,
             start_rename: None,
             drives: Vec::new(),
