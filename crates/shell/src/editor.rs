@@ -94,7 +94,6 @@ impl Swatch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Control {
-    Opacity,
     Blur,
     Radius,
     Border,
@@ -110,7 +109,6 @@ pub enum Control {
     Padding,
     IconGap,
     StartSize,
-    DockIconSize,
     Shift,
     Width,
     Minimum(Island),
@@ -155,7 +153,6 @@ impl Control {
             Self::Padding => (0, 24),
             Self::IconGap => (2, 32),
             Self::StartSize => (14, 40),
-            Self::DockIconSize => (smooth_core::config::Bar::ICON_SIZE_MIN as i32, smooth_core::config::Bar::ICON_SIZE_MAX as i32),
             Self::Shift => (-500, 500),
             Self::Width => (35, 100),
             Self::Minimum(_) | Self::Maximum(_) => (0, 600),
@@ -213,7 +210,6 @@ impl Control {
         let d = smooth_core::config::Geometry::default();
         let n = value.map(|x| x as u8);
         match self {
-            Self::Opacity => f.opacity = n,
             Self::Transparency => f.opacity = n.map(|v| 100 - v),
             Self::Blur => f.blur = n,
             Self::Radius => f.radius = n,
@@ -229,7 +225,6 @@ impl Control {
             Self::Padding => g.padding = n.unwrap_or(d.padding),
             Self::IconGap => g.icon_gap = n.unwrap_or(d.icon_gap),
             Self::StartSize => g.start_size = n.unwrap_or(d.start_size),
-            Self::DockIconSize => c.bar.icon_size = value.map_or(26.0, |v| v as f32),
             Self::Shift => g.offset = value.unwrap_or_default() as i16,
             Self::Width => g.width = n.unwrap_or(d.width),
             Self::Minimum(i) | Self::Maximum(i) => {
@@ -275,7 +270,6 @@ pub enum Command {
     Find(Page, usize, &'static str, Option<Island>),
     Scope(Scope),
     Tab(Tab),
-    Advanced,
     Reset(Scope),
     Color(Swatch, String),
     ResetValue(Control),
@@ -502,7 +496,6 @@ impl App {
                 self.open(What::Settings(Page::Appearance), Some(monitor), None);
                 self.go_section(Page::Appearance, 0);
             }
-            Advanced => self.st.editor.advanced ^= true,
             Reset(scope) => self.set(|c| *c.look.surfaces.edit(scope) = Default::default()),
             Color(sw, value) => self.set(|c| sw.set(c, scope, &value)),
             ResetValue(k) => self.set(k.assign(&self.st, None)),
@@ -605,19 +598,6 @@ mod tests {
         assert_eq!((&disk.bar, &disk.look), (&saved.bar, &saved.look));
         assert_eq!(disk.general.name, "keep");
         assert_ne!(c.bar, disk.bar);
-    }
-    #[test]
-    fn dock_icon_size_control_covers_matches_bar_limits_and_resets() {
-        let mut c = Config::default();
-        assert_eq!(Control::DockIconSize.bounds(), (16, 32));
-        Control::DockIconSize.set(&mut c, Scope::All, Some(29));
-        assert_eq!(c.bar.icon_size, 29.0);
-        Control::DockIconSize.set(&mut c, Scope::All, Some(100));
-        assert_eq!(c.bar.icon_size, Bar::ICON_SIZE_MAX);
-        Control::DockIconSize.set(&mut c, Scope::All, Some(2));
-        assert_eq!(c.bar.icon_size, Bar::ICON_SIZE_MIN);
-        Control::DockIconSize.set(&mut c, Scope::All, None);
-        assert_eq!(c.bar.icon_size, 26.0);
     }
     #[test]
     fn dock_height_control_shares_bar_height_and_respects_content_minimums() {

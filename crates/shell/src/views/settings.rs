@@ -658,6 +658,7 @@ fn page_rows(l: &mut List, p: Page) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn quick_card(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: Option<bool>, act: Act, value: &str) {
     let c = ui.c;
     ui.p.fill(r, ROW_RADIUS, c.card);

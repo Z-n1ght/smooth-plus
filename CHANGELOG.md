@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.78 - Smooth Plus by Zn1ght
+
+### English
+
+- Fix GitHub releases so the verified Windows executable is built and attached for in-app updates.
+
+### Vietnamese
+
+- Sửa quy trình phát hành GitHub để build và đính kèm exe Windows đã xác minh, giúp cập nhật ngay trong ứng dụng hoạt động.
+
 ## 1.0.77 - Smooth Plus by Zn1ght
 
 ### English

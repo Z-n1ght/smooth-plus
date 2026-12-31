@@ -37,14 +37,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable --no-self-update && rustup default stable
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build Windows Installer package
-        shell: pwsh
-        run: .\build-msi.ps1
+      - name: Build Smooth Plus executable
+        run: cargo build --release --locked -p smooth-shell
       - uses: actions/upload-artifact@v4
         with:
-          name: smooth-plus-x64-msi
-          path: out/Smooth-Plus-*-x64.msi
+          name: smooth-plus-x64
+          path: target/release/smooth.exe
           if-no-files-found: error

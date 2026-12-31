@@ -36,11 +36,10 @@ jobs:
       - name: Build Smooth Plus
         run: cargo build --release --locked -p smooth-shell
       - name: Collect Smooth Plus
-        shell: bash
-        working-directory: out
         run: |
-          cp ../target/release/smooth.exe smooth.exe
-          sha256sum smooth.exe > SHA256SUMS.txt
+          mkdir -p out
+          cp target/release/smooth.exe out/smooth.exe
+          sha256sum out/smooth.exe | sed 's#out/##' > out/SHA256SUMS.txt
       - name: Publish the release and its files
         shell: bash
         run: |
