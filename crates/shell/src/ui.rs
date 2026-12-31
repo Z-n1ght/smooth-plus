@@ -331,9 +331,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }
         if let Some(text) = value_label {
-            let badge = rect(r.x + r.h + 5.0, r.y + 4.0, 42.0, (r.h - 8.0).max(1.0));
-            self.p.fill(badge, badge.h / 2.0, self.c.track);
-            self.center(text, badge, 11.5, 600, self.c.text);
+            self.right(text, rect(r.right() - 48.0, r.y, 40.0, r.h), 12.5, 600, self.c.text);
         }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;

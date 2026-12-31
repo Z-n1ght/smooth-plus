@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.105 - Smooth Plus by Zn1ght
+
+### English
+
+- Move the Quick Settings slider percentages to the right end and remove their backgrounds.
+
+### Vietnamese
+
+- Chuyển phần trăm thanh trượt Quick Settings sang mép phải và bỏ nền phía sau số.
+
 ## 1.0.104 - Smooth Plus by Zn1ght
 
 ### English
