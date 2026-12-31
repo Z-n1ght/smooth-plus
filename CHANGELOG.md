@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.86 - Smooth Plus by Zn1ght
+
+### English
+
+- Make the renamed-directory index test robust to coarse Windows CI timestamps.
+
+### Vietnamese
+
+- Sửa test cập nhật chỉ mục khi đổi tên thư mục để ổn định với timestamp thô trên CI Windows.
+
 ## 1.0.85 - Smooth Plus by Zn1ght
 
 ### English

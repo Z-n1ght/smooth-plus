@@ -459,6 +459,9 @@ mod tests {
         let mut index = Index::default();
         let (mut visited, mut skipped, mut changed) = (0, 0, false);
         index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed, &mut ScanProgress { last: Instant::now(), emit: &mut |_, _| {} });
+        // Moving a directory also changes its parent's mtime, which may be
+        // reported only at whole-second resolution on Windows CI.
+        std::thread::sleep(Duration::from_millis(1_100));
         std::fs::rename(tree.0.join("old"), tree.0.join("new")).unwrap();
         index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed, &mut ScanProgress { last: Instant::now(), emit: &mut |_, _| {} });
         assert!(index.hits("old", std::slice::from_ref(&tree.0), 50).0.is_empty());
