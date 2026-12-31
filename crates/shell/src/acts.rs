@@ -235,7 +235,10 @@ impl App {
             Act::StartRename(id) => {
                 let name = crate::views::start::pins(&self.st).folder(id).map(|f| f.name.clone()).unwrap_or_default();
                 self.st.start_rename = Some(id);
-                self.st.drafts.insert(Field::FolderName, TextBox::new(&name));
+                let mut draft = TextBox::new(&name);
+                draft.select_all();
+                self.st.drafts.insert(Field::FolderName, draft);
+                self.focus = None;
                 self.set_field(Some(Field::FolderName));
             }
             Act::StartRemoveFromFolder(folder, app) => {

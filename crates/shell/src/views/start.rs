@@ -247,7 +247,9 @@ pub fn body(ui: &mut Ui) {
     let mut a = ui.p.area();
     let mut head = a.cut_top(30.0);
     ui.icon_button(head.cut_right(30.0), g::MORE, tr("Arrange pinned apps"), Act::Open(What::Menu(Menu::StartPins))).tip = Some(tr("Hold and drag to swap pinned apps").into());
-    if let Some(folder) = st.open_folder {
+    if st.start_rename.is_some() {
+        ui.field(head.inset(2.0, 1.0), Field::FolderName, tr("Folder name"), Some(g::EDIT), 12.0);
+    } else if let Some(folder) = st.open_folder {
         ui.icon_button(head.cut_left(30.0), g::BACK, tr("Back"), Act::StartBack);
         ui.text(st.cfg.bar.start_pins.as_ref().and_then(|p| p.folder(folder)).map_or(tr("Folder"), |f| f.name.as_str()), head.inset(6.0, 0.0), 13.0, 600, c.dim);
     } else {

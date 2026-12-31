@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.79 - Smooth Plus by Zn1ght
+
+### English
+
+- Make Start folder renaming editable and commit the new name when Enter is pressed.
+
+### Vietnamese
+
+- Sửa đổi tên thư mục trong Start: hiện ô nhập tên và lưu tên mới khi nhấn Enter.
+
 ## 1.0.78 - Smooth Plus by Zn1ght
 
 ### English
