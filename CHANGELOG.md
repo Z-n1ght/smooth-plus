@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.84 - Smooth Plus by Zn1ght
+
+### English
+
+- Show cached file-search results immediately and clarify that background work only checks folders for changes.
+
+### Vietnamese
+
+- Hiện kết quả từ chỉ mục đã lưu ngay; làm rõ việc kiểm tra thư mục thay đổi được chạy nền.
+
 ## 1.0.83 - Smooth Plus by Zn1ght
 
 ### English

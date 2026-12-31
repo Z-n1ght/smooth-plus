@@ -56,6 +56,8 @@ pub struct Update {
     pub finished: bool,
     pub limited: bool,
     pub indexed: bool,
+    /// Results are already available from the saved index while freshness checks run.
+    pub refreshing: bool,
 }
 
 /// Search personal folders first, then other local/removable drives, and the system drive last.
@@ -229,11 +231,11 @@ pub fn build_index(query: &str, roots: &[PathBuf], max: usize, current: impl Fn(
 
 fn refresh_index(index: &mut Index, query: &str, roots: &[PathBuf], max: usize, current: &impl Fn() -> bool, initial: bool, emit: &mut impl FnMut(Update)) {
     let (hits, limited) = index.hits(query, roots, max);
-    emit(Update { hits, limited, indexed: index.indexed, finished: false, ..Default::default() });
+    emit(Update { hits, limited, indexed: index.indexed, finished: !initial, refreshing: !initial, ..Default::default() });
     let (mut visited, mut skipped, mut changed) = (0, 0, false);
     let indexed = index.indexed;
     let mut report_progress = |visited, skipped| {
-        emit(Update { visited, skipped, finished: false, indexed, ..Default::default() });
+        emit(Update { visited, skipped, finished: !initial, refreshing: !initial, indexed, ..Default::default() });
     };
     let mut progress = ScanProgress { last: Instant::now(), emit: &mut report_progress };
     for root in roots {
@@ -251,7 +253,7 @@ fn refresh_index(index: &mut Index, query: &str, roots: &[PathBuf], max: usize, 
             index.save();
         }
         let (hits, limited) = index.hits(query, roots, max);
-        emit(Update { hits, visited, skipped, finished: true, limited, indexed: index.indexed });
+        emit(Update { hits, visited, skipped, finished: true, limited, indexed: index.indexed, refreshing: false });
     }
 }
 

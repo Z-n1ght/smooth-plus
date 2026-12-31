@@ -348,6 +348,8 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.text(tr("File search is switched off in Settings"), status.inset(4.0, 0.0), 11.5, 400, c.dim);
     } else if st.file_indexing {
         ui.text(&format!("{} · {} {}", tr("Loading search data…"), st.files.visited, tr("items checked")), status.inset(4.0, 0.0), 11.5, 400, c.dim);
+    } else if st.files.refreshing {
+        ui.text(&format!("{} · {} {}", tr("Searching the saved index; checking folders in background"), st.files.visited, tr("checked")), status.inset(4.0, 0.0), 11.5, 400, c.dim);
     } else if !st.file_indexed {
         ui.button(status.inset(4.0, 1.0).cut_left(190.0), None, tr("Load search data"), Kind::Primary, Act::IndexFiles);
         ui.text(tr("Build the local file-name index once"), status.inset(204.0, 0.0), 11.5, 400, c.dim);
