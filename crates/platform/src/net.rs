@@ -7,8 +7,12 @@ use windows::Devices::Bluetooth::*;
 use windows::Devices::Enumeration::*;
 use windows::Devices::Radios::*;
 use windows::Networking::Connectivity::*;
+use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::*;
+use windows::Win32::Media::Audio::*;
+use windows::Win32::Media::KernelStreaming::*;
 use windows::Win32::NetworkManagement::WiFi::*;
+use windows::Win32::System::Com::*;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Wifi {
@@ -57,6 +61,7 @@ pub enum Cmd {
     Scan,
     WifiPower(bool),
     BluetoothPower(bool),
+    BluetoothDevice(String, bool),
     /// Switch off every radio, or bring back what was on.
     Airplane(bool),
     Hotspot(bool),
@@ -251,6 +256,59 @@ fn paired() -> Vec<Bluetooth> {
     out
 }
 
+/// Windows has no general public connect/disconnect API for paired Bluetooth
+/// devices. Its Core Audio driver interface does provide the same one-shot
+/// reconnect/disconnect operation used by Windows for Bluetooth audio endpoints.
+fn bluetooth_audio(name: &str, connect: bool) -> bool {
+    unsafe {
+        let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return false };
+        let Ok(devices) = enumerator.EnumAudioEndpoints(eAll, DEVICE_STATE(DEVICE_STATE_ACTIVE.0 | DEVICE_STATE_UNPLUGGED.0)) else { return false };
+        let Ok(count) = devices.GetCount() else { return false };
+        let mut controls = Vec::new();
+        for i in 0..count {
+            let Ok(endpoint) = devices.Item(i) else { continue };
+            let Ok(store) = endpoint.OpenPropertyStore(STGM_READ) else { continue };
+            let key = PROPERTYKEY { fmtid: DEVPKEY_Device_FriendlyName.fmtid, pid: DEVPKEY_Device_FriendlyName.pid };
+            let endpoint_name = store.GetValue(&key).map(|v| v.to_string()).unwrap_or_default();
+            if !endpoint_name.to_lowercase().contains(&name.to_lowercase()) {
+                continue;
+            }
+            let Ok(topology) = endpoint.Activate::<IDeviceTopology>(CLSCTX_ALL, None) else { continue };
+            let Ok(connectors) = topology.GetConnectorCount() else { continue };
+            for index in 0..connectors {
+                let Ok(connector) = topology.GetConnector(index) else { continue };
+                let Ok(other_id) = connector.GetDeviceIdConnectedTo() else { continue };
+                let Ok(other_id) = other_id.to_string() else { continue };
+                if !other_id.to_lowercase().starts_with(r"{2}.\\?\bth") {
+                    continue;
+                }
+                let Ok(other) = enumerator.GetDevice(&HSTRING::from(other_id)) else { continue };
+                if let Ok(control) = other.Activate::<IKsControl>(CLSCTX_ALL, None) {
+                    controls.push(control);
+                }
+            }
+        }
+        if controls.is_empty() {
+            return false;
+        }
+        let property = KSIDENTIFIER {
+            Anonymous: KSIDENTIFIER_0 {
+                Anonymous: KSIDENTIFIER_0_0 {
+                    Set: KSPROPSETID_BtAudio,
+                    Id: if connect { KSPROPERTY_ONESHOT_RECONNECT.0 as u32 } else { KSPROPERTY_ONESHOT_DISCONNECT.0 as u32 },
+                    Flags: KSPROPERTY_TYPE_GET,
+                },
+            },
+        };
+        let mut succeeded = false;
+        for control in controls {
+            let mut returned = 0;
+            succeeded |= control.KsProperty(&property, std::mem::size_of_val(&property) as u32, std::ptr::null_mut(), 0, &mut returned).is_ok();
+        }
+        succeeded
+    }
+}
+
 pub fn start(post: Post<Net>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
@@ -279,6 +337,14 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             match cmd {
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
+                Cmd::BluetoothDevice(name, connect) => {
+                    if !bluetooth_audio(&name, connect) {
+                        // Non-audio devices don't expose the driver's audio
+                        // reconnect control; keep the fallback available.
+                        let _ = crate::util::open("ms-settings:bluetooth");
+                    }
+                    later(&own, 1200, Cmd::Scan);
+                }
                 Cmd::Airplane(on) => {
                     for kind in [RadioKind::WiFi, RadioKind::Bluetooth] {
                         power(kind, on);

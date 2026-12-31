@@ -287,6 +287,7 @@ pub enum Act {
     Wifi(bool),
     WifiScan,
     Bluetooth(bool),
+    BluetoothDevice(String, bool),
     Connect(String, bool),
     Disconnect,
     Output(String),

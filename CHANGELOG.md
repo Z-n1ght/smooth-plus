@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.80 - Smooth Plus by Zn1ght
+
+### English
+
+- Add one-click connect and disconnect for paired Bluetooth audio devices in Quick Settings.
+
+### Vietnamese
+
+- Thêm nút kết nối/ngắt kết nối nhanh cho tai nghe và loa Bluetooth trong Quick Settings.
+
 ## 1.0.79 - Smooth Plus by Zn1ght
 
 ### English

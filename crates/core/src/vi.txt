@@ -2,6 +2,7 @@ Windows did not allow it = Windows không cho phép
 Copied = Đã sao chép
 That did not work = Thao tác không thành công
 Connected. The limits appear after its next answer. = Đã kết nối. Giới hạn sẽ xuất hiện sau câu trả lời tiếp theo.
+Disconnect = Ngắt kết nối
 Focus is over = Đã hết phiên tập trung
 Time is up = Hết giờ
 Copy = Sao chép

@@ -541,13 +541,14 @@ pub fn body(ui: &mut Ui, q: Quick) {
                     _ => g::BLUETOOTH,
                 };
                 let mut r = a.cut_top(48.0).inset(12.0, 2.0);
+                ui.spot(r, label, 12.0, Act::BluetoothDevice(d.name.clone(), !d.connected)).role = Role::Toggle(d.connected);
                 ui.p.icon(glyph, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
                 r.cut_left(12.0);
                 if let Some(b) = d.battery {
                     ui.right(&format!("{b}%"), r.cut_right(44.0), 12.5, 600, c.dim);
                 }
                 ui.text(label, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
-                ui.text(if d.connected { tr("Connected") } else { tr("Paired") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(if d.connected { tr("Disconnect") } else { tr("Connect") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
             }
         }
         Quick::Vpn => {

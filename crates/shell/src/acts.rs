@@ -499,6 +499,9 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
                 self.dirty |= topic::NET;
             }
+            Act::BluetoothDevice(name, connect) => {
+                let _ = self.to.net.send(net::Cmd::BluetoothDevice(name, connect));
+            }
             Act::Connect(ssid, ask) => {
                 if ask {
                     self.st.drafts.insert(Field::WifiPassword, TextBox::default());
