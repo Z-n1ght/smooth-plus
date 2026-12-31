@@ -271,6 +271,10 @@ impl App {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
             }
+            Act::PickAppExe => {
+                self.close(false);
+                jobs::choose_app_exe(&self.link);
+            }
             Act::ResetIcon(id) => self.set(|c| {
                 c.bar.icons.remove(&id);
             }),

@@ -81,6 +81,7 @@ fn results(query: &str) -> Vec<Hit> {
         (Taskbar, 1, "Touch screen edges", "chạm cạnh màn hình touch edges"),
         (Taskbar, 2, "Order from left to right", "thứ tự ô sắp xếp order drag"),
         (Taskbar, 2, "Lock dragging on the taskbar", "kéo thả thứ tự sắp xếp order drag lock"),
+        (AppVisibility, 0, "Hide/show apps", "ẩn hiện app ứng dụng riêng từng app luôn hiện ẩn trong app hide show visibility executable exe"),
         (Displays, 0, "On every screen", "monitor màn hình nhiều màn hình multi monitor every screen"),
         (Displays, 0, "App icons across screens", "nhiều màn hình multi monitor taskbar icon ứng dụng cửa sổ all taskbars main open window"),
         (Displays, 1, "Screen position", "vị trí màn hình place on the screen cạnh trên dưới trái phải dọc top bottom left right vertical"),

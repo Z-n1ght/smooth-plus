@@ -97,6 +97,7 @@ pub enum Page {
     Overview,
     Appearance,
     Taskbar,
+    AppVisibility,
     Displays,
     AppsWidgets,
     HomeStart,
@@ -106,14 +107,15 @@ pub enum Page {
     System,
 }
 impl Page {
-    pub const ALL: [Page; 10] =
-        [Page::Overview, Page::Appearance, Page::Taskbar, Page::Displays, Page::AppsWidgets, Page::HomeStart, Page::TrayAlerts, Page::Shortcuts, Page::DataAccounts, Page::System];
+    pub const ALL: [Page; 11] =
+        [Page::Overview, Page::Appearance, Page::Taskbar, Page::AppVisibility, Page::Displays, Page::AppsWidgets, Page::HomeStart, Page::TrayAlerts, Page::Shortcuts, Page::DataAccounts, Page::System];
     /// Old saved positions and command-line names still open the right page.
     pub fn from_name(name: &str) -> Option<Page> {
         match name.to_ascii_lowercase().as_str() {
             "overview" => Some(Page::Overview),
             "appearance" | "look" => Some(Page::Appearance),
             "taskbar" | "bar" => Some(Page::Taskbar),
+            "app-visibility" | "visibility" | "hide-show-apps" => Some(Page::AppVisibility),
             "displays" | "context" => Some(Page::Displays),
             "appswidgets" | "apps" | "widgets" => Some(Page::AppsWidgets),
             "homestart" | "home" | "search" => Some(Page::HomeStart),
@@ -233,6 +235,7 @@ pub enum Act {
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
+    PickAppExe,
     EditButton(String),
     BluetoothEdit(String),
     RefreshAntigravity,

@@ -27,6 +27,7 @@ impl Edge {
     }
 }
 choice!(Alignment { Center, Left, Right });
+choice!(AppVisibility { Default, AlwaysShow, HideWhenClosed, AlwaysHide });
 choice!(StartSort { Recommended, Name, RecentlyUsed, RecentlyInstalled });
 choice!(AppsAs { Grid, List });
 choice!(QuickTile { Quiet, Focus, Theme, Screenshot, ColorPicker, NightLight, Cast, Accessibility, DarkMode, Airplane, Hotspot, Vpn, BatterySaver, Microphones, Project });
@@ -316,10 +317,21 @@ pub struct Bar {
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
+    /// Per-app taskbar overrides; missing entries inherit the Taskbar defaults.
+    pub app_visibility: BTreeMap<String, AppVisibility>,
+    /// Executables added manually to the app visibility list.
+    pub extra_apps: Vec<ManagedApp>,
     pub icons: BTreeMap<String, String>,
     pub start_pins: Option<crate::start::StartPins>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ManagedApp {
+    pub path: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1026,6 +1038,8 @@ impl Default for Bar {
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],
+            app_visibility: BTreeMap::new(),
+            extra_apps: vec![],
             icons: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],

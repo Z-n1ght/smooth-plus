@@ -1209,6 +1209,12 @@ impl App {
                 self.dirty |= topic::ICONS;
             }
             Msg::Apps(v) => {
+                let mut v = v;
+                for extra in &st.cfg.bar.extra_apps {
+                    if !v.iter().any(|a| a.id.eq_ignore_ascii_case(&extra.path)) {
+                        v.push(os::apps::App { id: extra.path.clone(), name: extra.name.clone(), target: extra.path.clone(), ..Default::default() });
+                    }
+                }
                 if st.apps == v {
                     return;
                 }
@@ -1417,6 +1423,27 @@ impl App {
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
+            Msg::ChosenAppExe(path) => {
+                let path = std::path::PathBuf::from(path);
+                let Some(path) = path.canonicalize().ok().or(Some(path)) else { return };
+                let path = path.to_string_lossy().into_owned();
+                if !path.to_lowercase().ends_with(".exe") {
+                    return;
+                }
+                let name = util::file_stem(&path);
+                if !st.apps.iter().any(|a| a.id.eq_ignore_ascii_case(&path)) {
+                    st.apps.push(os::apps::App { id: path.clone(), target: path.clone(), name: name.clone(), ..Default::default() });
+                }
+                let for_cfg = path.clone();
+                let for_name = name.clone();
+                self.set(move |c| {
+                    if !c.bar.extra_apps.iter().any(|a| a.path.eq_ignore_ascii_case(&for_cfg)) {
+                        c.bar.extra_apps.push(smooth_core::config::ManagedApp { path: for_cfg.clone(), name: for_name.clone() });
+                    }
+                });
+                self.reproject();
+                self.dirty |= topic::APPS | topic::VIEW;
+            }
             Msg::Picked(p) => self.picked(p),
         }
     }
@@ -1674,12 +1701,18 @@ impl App {
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let catalog = smooth_core::groups::Catalog { apps: &apps, shortcuts: &st.shortcuts, rules: &st.cfg.bar.grouping };
         let windows: Vec<_> = list.iter().map(|w| smooth_core::groups::Window { handle: w.hwnd, aumid: &w.aumid, exe: &w.exe }).collect();
-        let groups = catalog.project(st.pins(), &windows, &st.groups);
+        let mut effective_pins = st.pins().to_vec();
+        for (id, mode) in &st.cfg.bar.app_visibility {
+            if *mode == smooth_core::config::AppVisibility::AlwaysShow && !effective_pins.contains(id) {
+                effective_pins.push(id.clone());
+            }
+        }
+        let groups = catalog.project(&effective_pins, &windows, &st.groups);
         if st.cfg.bar.pins.is_none() && self.pins_were != groups.pins {
             smooth_core::tasks::pins_first(&mut st.order, &groups.pins);
             self.pins_were.clone_from(&groups.pins);
         }
-        let tasks = groups.arrange(&mut st.order, &windows, &st.cfg.bar.hidden_apps, &st.cfg.bar.grouping.order);
+        let tasks = groups.arrange(&mut st.order, &windows, &st.cfg.bar.hidden_apps, &st.cfg.bar.grouping.order, &st.cfg.bar.app_visibility);
         for id in groups.buttons.values().map(|b| &b.icon) {
             if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
                 st.names.insert(id.clone(), util::file_stem(id));

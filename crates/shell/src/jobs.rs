@@ -80,6 +80,7 @@ pub enum Msg {
     Wallpaper(u64, Pixels, Option<Color>, Vec<((isize, u8), Pixels)>),
     Wallpapers(Vec<String>),
     ChosenIcon(String, String),
+    ChosenAppExe(String),
     ProfileLink(String, Option<String>),
     PresetFile(Result<Option<Box<smooth_core::preset::Preset>>, ()>),
     /// Colour under the pointer while picking; `true` when it was clicked.
@@ -659,6 +660,15 @@ pub fn choose_icon(link: &Link, id: String) {
     thread("icon", move || {
         if let Some(p) = crate::pick::file() {
             link.send(Msg::ChosenIcon(id, p));
+        }
+    });
+}
+
+pub fn choose_app_exe(link: &Link) {
+    let link = link.clone();
+    thread("app-exe", move || {
+        if let Some(path) = crate::pick::exe() {
+            link.send(Msg::ChosenAppExe(path));
         }
     });
 }

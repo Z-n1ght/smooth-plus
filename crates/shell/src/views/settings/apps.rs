@@ -1,5 +1,62 @@
 use super::*;
 use smooth_core::groups::Browser;
+use smooth_core::search::fold;
+
+pub(super) fn visibility_rows(l: &mut List) {
+    let st = l.ui.st;
+    l.section(tr("App visibility"));
+    l.note(tr("Default follows your Taskbar settings. Hide when closed keeps running apps visible but hides their idle buttons."));
+    l.field(tr("Search apps"), "", Field::Filter, tr("App name"));
+    l.button(tr("Add an app"), tr("Choose an executable file"), tr("Browse…"), Act::PickAppExe);
+
+    let query = st.draft(Field::Filter).to_lowercase();
+    let matches = |name: &str, id: &str| {
+        let q = query.chars().map(fold).collect::<String>();
+        q.is_empty() || name.chars().map(fold).collect::<String>().contains(&q) || id.chars().map(fold).collect::<String>().contains(&q)
+    };
+    let mut apps: Vec<(String, String)> = st.apps.iter().map(|a| (a.id.clone(), a.name.clone())).collect();
+    for a in &st.cfg.bar.extra_apps {
+        if !apps.iter().any(|(id, _)| id.eq_ignore_ascii_case(&a.path)) {
+            apps.push((a.path.clone(), a.name.clone()));
+        }
+    }
+    apps.sort_by_key(|(_, name)| name.to_lowercase());
+    let modes = [
+        (tr("Default"), AppVisibility::Default),
+        (tr("Always show"), AppVisibility::AlwaysShow),
+        (tr("Hide when closed"), AppVisibility::HideWhenClosed),
+        (tr("Always hide"), AppVisibility::AlwaysHide),
+    ];
+    let mut shown = 0;
+    for (id, name) in apps {
+        if !matches(&name, &id) {
+            continue;
+        }
+        shown += 1;
+        let current = st.cfg.bar.app_visibility.get(&id).copied().unwrap_or_default();
+        let choices: Vec<Pick> = modes
+            .iter()
+            .map(|&(label, mode)| {
+                let id = id.clone();
+                (
+                    label,
+                    current == mode,
+                    Rc::new(move |c: &mut Config| {
+                        if mode == AppVisibility::Default {
+                            c.bar.app_visibility.remove(&id);
+                        } else {
+                            c.bar.app_visibility.insert(id.clone(), mode);
+                        }
+                    }) as Change,
+                )
+            })
+            .collect();
+        l.pick(&name, &id, &choices);
+    }
+    if shown == 0 {
+        l.note(tr("No matching apps. Use Add an app to choose an executable."));
+    }
+}
 
 pub(super) fn rows(l: &mut List) {
     let st = l.ui.st;

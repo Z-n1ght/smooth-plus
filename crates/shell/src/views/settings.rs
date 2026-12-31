@@ -36,6 +36,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Overview => (g::SETTINGS, tr("Overview")),
         Page::Appearance => (g::BRUSH, tr("Appearance")),
         Page::Taskbar => (g::APPS, tr("Taskbar")),
+        Page::AppVisibility => (g::WINDOW, tr("Hide/show apps")),
         Page::Displays => (g::SCREEN, tr("Displays")),
         Page::AppsWidgets => (g::WINDOW, tr("Apps & widgets")),
         Page::HomeStart => (g::HOME, tr("Home & Start")),
@@ -49,7 +50,7 @@ fn page(p: Page) -> (char, &'static str) {
 fn group(p: Page) -> &'static str {
     match p {
         Page::Overview => "Overview",
-        Page::Appearance | Page::Taskbar | Page::Displays | Page::AppsWidgets | Page::HomeStart => "Appearance & layout",
+        Page::Appearance | Page::Taskbar | Page::AppVisibility | Page::Displays | Page::AppsWidgets | Page::HomeStart => "Appearance & layout",
         Page::TrayAlerts | Page::Shortcuts => "Controls",
         Page::DataAccounts | Page::System => "Data & system",
     }
@@ -60,6 +61,7 @@ fn subtitle(p: Page) -> &'static str {
         Page::Overview => tr("The settings you use most, in one place"),
         Page::Appearance => tr("Theme, colours, motion and automatic rules"),
         Page::Taskbar => tr("Behaviour, layout and tile order"),
+        Page::AppVisibility => tr("Choose which apps appear on the taskbar"),
         Page::Displays => tr("Multiple screens and per-screen overrides"),
         Page::AppsWidgets => tr("Window grouping, click actions and widgets"),
         Page::HomeStart => tr("Home panel, Start and search"),
@@ -74,6 +76,7 @@ fn tab_names(p: Page) -> &'static [&'static str] {
     match p {
         Page::Appearance => &["Basic", "Advanced", "Motion", "Automatic rules", "Preset themes"],
         Page::Taskbar => &["Behavior", "Layout", "Tiles and order"],
+        Page::AppVisibility => &[],
         Page::Displays => &["Display layout", "Per-screen overrides"],
         Page::AppsWidgets => &["Apps", "Widgets"],
         Page::HomeStart => &["Home panel", "Start and search"],
@@ -516,6 +519,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.lock_order",
             "bar.order",
         ],
+        Page::AppVisibility => &["bar.app_visibility", "bar.extra_apps"],
         Page::Displays => &["bar.all_screens", "bar.apps_on", "context.screens"],
         Page::AppsWidgets => &["bar.grouping", "bar.buttons", "bar.magnify", "bar.middle_click_closes", "bar.pins", "bar.labels", "bar.hidden_apps", "bar.widgets", "bar.disk", "bar.hidden_widgets"],
         Page::HomeStart => &[
@@ -627,6 +631,7 @@ fn page_rows(l: &mut List, p: Page) {
             }
             _ => order_rows(l),
         },
+        Page::AppVisibility => apps::visibility_rows(l),
         Page::Displays => match section {
             0 => displays_layout(l),
             _ => context::screens(l),

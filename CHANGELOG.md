@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.92 - Smooth Plus by Zn1ght
+
+### English
+
+- Add per-app taskbar visibility settings, app search, and support for manually adding executables.
+
+### Vietnamese
+
+- Thêm trang Ẩn/hiện App với tuỳ chọn riêng từng ứng dụng, tìm kiếm và thêm tệp EXE thủ công.
+
 ## 1.0.91 - Smooth Plus by Zn1ght
 
 ### English

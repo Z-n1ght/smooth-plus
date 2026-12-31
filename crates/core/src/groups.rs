@@ -4,6 +4,15 @@ use crate::config::{GroupMode, Grouping};
 use crate::tasks::{self, Shortcut, Task};
 use std::collections::{HashMap, HashSet};
 
+fn visibility_hides(mode: crate::config::AppVisibility, has_windows: bool, taskbar_hidden: bool) -> bool {
+    match mode {
+        crate::config::AppVisibility::Default => taskbar_hidden,
+        crate::config::AppVisibility::AlwaysShow => false,
+        crate::config::AppVisibility::HideWhenClosed => !has_windows,
+        crate::config::AppVisibility::AlwaysHide => true,
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Browser {
     Chrome,
@@ -329,7 +338,14 @@ impl Catalog<'_> {
 }
 
 impl Groups {
-    pub fn arrange(&self, order: &mut Vec<String>, windows: &[Window], hidden: &[String], preferred: &[String]) -> Vec<Task> {
+    pub fn arrange(
+        &self,
+        order: &mut Vec<String>,
+        windows: &[Window],
+        hidden: &[String],
+        preferred: &[String],
+        visibility: &std::collections::BTreeMap<String, crate::config::AppVisibility>,
+    ) -> Vec<Task> {
         let previous: HashSet<_> = order.iter().cloned().collect();
         let pairs: Vec<_> = windows.iter().map(|w| (w.handle, self.owners[&w.handle].clone())).collect();
         let mut list = tasks::arrange(order, &self.pins, &pairs, &[]);
@@ -359,7 +375,10 @@ impl Groups {
         }
         list.retain(|t| {
             let b = &self.buttons[&t.id];
-            !hidden.contains(&b.key) && !b.pins.iter().any(|pin| hidden.contains(pin))
+            let mode = visibility.get(&b.key).copied().unwrap_or_default();
+            let taskbar_hidden = hidden.contains(&b.key) || b.pins.iter().any(|pin| hidden.contains(pin));
+            let hide = visibility_hides(mode, !t.windows.is_empty(), taskbar_hidden);
+            !hide
         });
         list
     }
@@ -386,6 +405,18 @@ mod tests {
 
     const EXE: &str = r"C:\\Chrome\chrome.exe";
     const SHORTCUT: &str = r"C:\\Pins\Work.lnk";
+
+    #[test]
+    fn per_app_visibility_overrides_the_taskbar_default() {
+        use crate::config::AppVisibility::*;
+        assert!(visibility_hides(Default, false, true));
+        assert!(!visibility_hides(Default, false, false));
+        assert!(!visibility_hides(AlwaysShow, false, true));
+        assert!(!visibility_hides(HideWhenClosed, true, true));
+        assert!(visibility_hides(HideWhenClosed, false, false));
+        assert!(visibility_hides(AlwaysHide, true, false));
+    }
+
     fn window(handle: isize, aumid: &str) -> Window<'_> {
         Window { handle, aumid, exe: EXE }
     }
@@ -402,7 +433,7 @@ mod tests {
                 let rules = Grouping { chrome: mode, ..Default::default() };
                 let catalog = Catalog { apps: &apps, shortcuts: &shortcuts, rules: &rules };
                 state = catalog.project(&pins, &windows, &state);
-                let tasks = state.arrange(&mut order, &windows, &[], &[]);
+                let tasks = state.arrange(&mut order, &windows, &[], &[], &Default::default());
                 let mut lens: Vec<_> = tasks.iter().map(|t| t.windows.len()).collect();
                 lens.sort();
                 assert_eq!(lens, expected);
@@ -476,13 +507,13 @@ mod tests {
         let groups = catalog.project(&[], &windows, &Groups::default());
         let preferred = vec![groups.owners[&2].clone(), groups.owners[&1].clone(), groups.owners[&3].clone()];
         let mut order = vec!["browser:chrome".into()];
-        groups.arrange(&mut order, &windows, &[], &preferred);
+        groups.arrange(&mut order, &windows, &[], &preferred, &Default::default());
         assert_eq!(order, preferred);
         windows[1] = window(2, "");
         let unknown = catalog.project(&[], &windows, &groups);
-        unknown.arrange(&mut order, &windows, &[], &preferred);
+        unknown.arrange(&mut order, &windows, &[], &preferred, &Default::default());
         windows[1] = window(2, "Chrome.UserData.Profile2");
-        groups.arrange(&mut order, &windows, &[], &preferred);
+        groups.arrange(&mut order, &windows, &[], &preferred, &Default::default());
         assert_eq!(order, preferred);
     }
 }
