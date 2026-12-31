@@ -1,5 +1,25 @@
 # Changes
 
+## 1.0.104 - Smooth Plus by Zn1ght
+
+### English
+
+- Show the current percentage beside the brightness and volume sliders in Quick Settings.
+
+### Vietnamese
+
+- Hiển thị phần trăm hiện tại cạnh thanh độ sáng và âm lượng trong Quick Settings.
+
+## 1.0.103 - Smooth Plus by Zn1ght
+
+### English
+
+- Adjust Quick Settings brightness and volume by scrolling over their sliders.
+
+### Vietnamese
+
+- Điều chỉnh độ sáng và âm lượng trong Quick Settings bằng cách cuộn trên thanh trượt.
+
 ## 1.0.102 - Smooth Plus by Zn1ght
 
 ### English

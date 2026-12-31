@@ -318,6 +318,10 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     /// A thick slider with an icon inside.
     pub fn slider(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {
+        self.slider_with_value(r, value, glyph, label, slide, None);
+    }
+    /// A thick slider with an icon and an optional value badge beside it.
+    pub fn slider_with_value(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide, value_label: Option<&str>) {
         let v = value.clamp(0.0, 1.0);
         let q = r.h / 2.0;
         self.p.fill(r, q, self.c.track);
@@ -326,10 +330,16 @@ impl<'a, 'p> Ui<'a, 'p> {
         if let Some(gl) = glyph {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }
+        if let Some(text) = value_label {
+            let badge = rect(r.x + r.h + 5.0, r.y + 4.0, 42.0, (r.h - 8.0).max(1.0));
+            self.p.fill(badge, badge.h / 2.0, self.c.track);
+            self.center(text, badge, 11.5, 600, self.c.text);
+        }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
         s.glow = None;
         s.value = v;
+        s.detail = value_label.unwrap_or("").into();
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
         self.p.fill(r, 12.0, self.c.well);

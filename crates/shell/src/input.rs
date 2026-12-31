@@ -1248,6 +1248,25 @@ impl App {
             return;
         }
         let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let slider = place.and_then(|p| self.screens[n].spot(slot, p)).and_then(|(spot, _)| match &spot.act {
+            Act::Slide(slide @ (Slide::Volume | Slide::Brightness(_))) => Some(slide.clone()),
+            _ => None,
+        });
+        if let Some(slide) = slider {
+            let steps = volume_wheel_steps(&mut self.turned, delta, 5);
+            if steps != 0 {
+                match slide {
+                    Slide::Volume => self.volume(steps),
+                    Slide::Brightness(monitor) => {
+                        if let Some(level) = self.st.screens.iter().find(|screen| screen.monitor == monitor).map(|screen| screen.level) {
+                            self.slide_to(&Slide::Brightness(monitor), nudge_slider(level, steps));
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            return;
+        }
         if let Some(What::Windows(id)) = self.panel() {
             let on_preview = slot == Slot::Pop;
             let on_owner = slot == Slot::Bar(Island::Apps) && place.and_then(|p| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(&s.act, Act::App(app) if app == id));
@@ -2119,6 +2138,10 @@ fn wheel_adjusts_volume(surface: Option<&What>, alt: Option<&Act>) -> bool {
     matches!(surface, Some(What::Island(Island::Pill | Island::Status))) || matches!(alt, Some(Act::Open(What::Menu(Menu::Volume))))
 }
 
+fn nudge_slider(value: f32, steps: i32) -> f32 {
+    (value + steps as f32 / 100.0).clamp(0.0, 1.0)
+}
+
 /// Pick the next or previous window in a hovered app's preview list.
 fn wheel_window(windows: &[isize], active: isize, delta: i32) -> Option<isize> {
     if windows.len() < 2 || delta == 0 {
@@ -2202,6 +2225,14 @@ fn switcher_close_all_key(k: VIRTUAL_KEY, filtering: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_nudges_quick_settings_sliders_without_leaving_their_range() {
+        assert_eq!(nudge_slider(0.5, 5), 0.55);
+        assert_eq!(nudge_slider(0.5, -5), 0.45);
+        assert_eq!(nudge_slider(0.98, 5), 1.0);
+        assert_eq!(nudge_slider(0.02, -5), 0.0);
+    }
 
     #[test]
     fn wheel_cycles_windows_in_the_preview_order() {
