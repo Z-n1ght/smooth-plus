@@ -1,5 +1,17 @@
 # Changes
 
+## 1.0.115 - Smooth Plus by Zn1ght
+
+### English
+
+- Publish the GitHub release entry before checks and build finish.
+- Disable the separate CI checks while keeping automatic release packaging.
+
+### Vietnamese
+
+- Hiện release trên GitHub ngay trước khi kiểm tra và build hoàn tất.
+- Tắt CI kiểm tra riêng nhưng giữ tự động đóng gói bản phát hành.
+
 ## 1.0.114 - Smooth Plus by Zn1ght
 
 ### English
