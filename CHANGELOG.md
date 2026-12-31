@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.81 - Smooth Plus by Zn1ght
+
+### English
+
+- Cache the local file-name index and incrementally refresh changed folders instead of rescanning all drives for every search.
+
+### Vietnamese
+
+- Lưu chỉ mục tên tệp cục bộ và chỉ cập nhật thư mục thay đổi, tránh quét lại toàn bộ ổ đĩa mỗi lần tìm kiếm.
+
 ## 1.0.80 - Smooth Plus by Zn1ght
 
 ### English

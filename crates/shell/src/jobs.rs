@@ -346,7 +346,7 @@ pub fn files(link: &Link, query: String, turn: u64) {
             };
             let Some((turn, link, query)) = request else { break };
             let current = || QUERY.load(SeqCst) == turn;
-            os::files::scan(&query, &os::files::roots(), 500, current, |update| {
+            os::files::search_indexed(&query, &os::files::roots(), 500, current, |update| {
                 if current() {
                     link.send(Msg::Files(turn, query.clone(), update));
                 }

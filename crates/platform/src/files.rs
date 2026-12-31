@@ -1,15 +1,38 @@
 //! On-demand, cancellable filename search. No external service, index or file-content reads.
 use smooth_core::search::fold;
 use std::collections::{HashSet, VecDeque};
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Hit {
     pub name: String,
     pub path: String,
     pub folder: bool,
 }
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct Entry {
+    name: String,
+    folder: bool,
+}
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct Directory {
+    modified: u128,
+    entries: Vec<Entry>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredIndex {
+    version: u32,
+    directories: Vec<(PathBuf, Directory)>,
+}
+#[derive(Default)]
+struct Index {
+    directories: std::collections::HashMap<PathBuf, Directory>,
+}
+
+static INDEX: OnceLock<Mutex<Index>> = OnceLock::new();
 
 #[derive(Clone, Debug, Default)]
 pub struct Update {
@@ -36,6 +59,156 @@ pub fn roots() -> Vec<PathBuf> {
 
 fn folded(s: &str) -> String {
     s.chars().map(fold).collect()
+}
+
+fn timestamp(path: &Path) -> std::io::Result<u128> {
+    Ok(std::fs::metadata(path)?.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos())
+}
+
+impl Index {
+    fn load() -> Self {
+        let path = crate::util::data_dir().join("file-index.json");
+        let Ok(bytes) = std::fs::read(path) else { return Self::default() };
+        let Ok(saved) = serde_json::from_slice::<StoredIndex>(&bytes) else { return Self::default() };
+        if saved.version != 1 {
+            return Self::default();
+        }
+        Self { directories: saved.directories.into_iter().collect() }
+    }
+
+    fn save(&self) {
+        let path = crate::util::data_dir().join("file-index.json");
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let saved = StoredIndex { version: 1, directories: self.directories.iter().map(|(p, d)| (p.clone(), d.clone())).collect() };
+        if let Ok(bytes) = serde_json::to_vec(&saved) {
+            let _ = smooth_core::store::write_atomic(&path, &bytes);
+        }
+    }
+
+    fn remove_tree(&mut self, path: &Path) {
+        if let Some(dir) = self.directories.remove(path) {
+            for child in dir.entries.into_iter().filter(|e| e.folder) {
+                self.remove_tree(&path.join(child.name));
+            }
+        }
+    }
+
+    fn refresh_dir(&mut self, path: &Path, current: &impl Fn() -> bool, visited: &mut u64, skipped: &mut u64, changed: &mut bool) {
+        if !current() {
+            return;
+        }
+        let modified = match timestamp(path) {
+            Ok(t) => t,
+            Err(_) => {
+                *skipped += 1;
+                return;
+            }
+        };
+        let same = self.directories.get(path).is_some_and(|d| d.modified == modified);
+        if !same {
+            let old: HashSet<_> = self.directories.get(path).into_iter().flat_map(|d| d.entries.iter()).filter(|e| e.folder).map(|e| path.join(&e.name)).collect();
+            let mut entries = Vec::new();
+            match std::fs::read_dir(path) {
+                Ok(items) => {
+                    for item in items {
+                        if !current() {
+                            return;
+                        }
+                        let Ok(item) = item else {
+                            *skipped += 1;
+                            continue;
+                        };
+                        *visited += 1;
+                        let name = item.file_name().to_string_lossy().into_owned();
+                        match item.file_type() {
+                            Ok(kind) if !kind.is_symlink() => entries.push(Entry { name, folder: kind.is_dir() }),
+                            Ok(_) => *skipped += 1,
+                            Err(_) => *skipped += 1,
+                        }
+                    }
+                }
+                Err(_) => {
+                    *skipped += 1;
+                    return;
+                }
+            }
+            let new: HashSet<_> = entries.iter().filter(|e| e.folder).map(|e| path.join(&e.name)).collect();
+            for removed in old.difference(&new) {
+                self.remove_tree(removed);
+            }
+            self.directories.insert(path.to_path_buf(), Directory { modified, entries });
+            *changed = true;
+        }
+        let children: Vec<_> = self.directories.get(path).into_iter().flat_map(|d| d.entries.iter()).filter(|e| e.folder).map(|e| path.join(&e.name)).collect();
+        for child in children {
+            self.refresh_dir(&child, current, visited, skipped, changed);
+            if !current() {
+                return;
+            }
+        }
+    }
+
+    fn hits(&self, query: &str, roots: &[PathBuf], max: usize) -> (Vec<Hit>, bool) {
+        let words: Vec<_> = query.split_whitespace().map(folded).collect();
+        let match_path = query.contains(['\\', '/']);
+        let mut found = HashSet::new();
+        let mut hits = Vec::new();
+        let mut limited = false;
+        let mut dirs: Vec<_> = self.directories.iter().collect();
+        dirs.sort_by_key(|(p, _)| p.to_string_lossy().to_lowercase());
+        'dirs: for (parent, dir) in dirs {
+            if !roots.iter().any(|root| parent.starts_with(root)) {
+                continue;
+            }
+            for entry in &dir.entries {
+                let path = parent.join(&entry.name);
+                let display = path.to_string_lossy().into_owned();
+                let text = folded(if match_path { &display } else { &entry.name });
+                if !words.iter().all(|word| text.contains(word)) || !found.insert(display.to_lowercase()) {
+                    continue;
+                }
+                if hits.len() == max {
+                    limited = true;
+                    break 'dirs;
+                }
+                hits.push(Hit { name: entry.name.clone(), path: display, folder: entry.folder });
+            }
+        }
+        (hits, limited)
+    }
+}
+
+/// Search a persistent filename index immediately, then refresh only directories whose
+/// last-write timestamps changed. The first run builds the index; later runs reuse it.
+pub fn search_indexed(query: &str, roots: &[PathBuf], max: usize, current: impl Fn() -> bool, mut emit: impl FnMut(Update)) {
+    if query.trim().is_empty() || max == 0 || !current() {
+        return;
+    }
+    let index = INDEX.get_or_init(|| Mutex::new(Index::load()));
+    let Ok(mut index) = index.lock() else { return };
+    let (hits, limited) = index.hits(query, roots, max);
+    emit(Update { hits, limited, finished: false, ..Default::default() });
+    let (mut visited, mut skipped, mut changed, mut sent) = (0, 0, false, Instant::now());
+    for root in roots {
+        if !current() {
+            return;
+        }
+        index.refresh_dir(root, &current, &mut visited, &mut skipped, &mut changed);
+        if sent.elapsed() >= Duration::from_millis(300) && current() {
+            let (hits, limited) = index.hits(query, roots, max);
+            emit(Update { hits, visited, skipped, finished: false, limited });
+            sent = Instant::now();
+        }
+    }
+    if current() {
+        if changed {
+            index.save();
+        }
+        let (hits, limited) = index.hits(query, roots, max);
+        emit(Update { hits, visited, skipped, finished: true, limited });
+    }
 }
 
 /// Emit cumulative snapshots while scanning. Cancellation is checked between every entry and
@@ -203,5 +376,43 @@ mod tests {
         let u = run("report", &[tree.0.join("missing"), tree.0.clone()], 50);
         assert_eq!(u.skipped, 1);
         assert_eq!(u.hits.len(), 2);
+    }
+
+    #[test]
+    fn indexed_refresh_reuses_unchanged_directories_and_adds_new_names() {
+        let tree = Tree::new();
+        tree.file("nested/first.txt");
+        let mut index = Index::default();
+        let mut visited = 0;
+        let (mut skipped, mut changed) = (0, false);
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        assert!(changed && visited >= 2);
+
+        visited = 0;
+        changed = false;
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        assert!(!changed && visited == 0);
+
+        tree.file("nested/second.txt");
+        visited = 0;
+        changed = false;
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        assert!(changed && visited > 0);
+        let (hits, _) = index.hits("second", std::slice::from_ref(&tree.0), 50);
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].path.ends_with("second.txt"));
+    }
+
+    #[test]
+    fn indexed_refresh_removes_renamed_subtrees() {
+        let tree = Tree::new();
+        tree.file("old/report.txt");
+        let mut index = Index::default();
+        let (mut visited, mut skipped, mut changed) = (0, 0, false);
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        std::fs::rename(tree.0.join("old"), tree.0.join("new")).unwrap();
+        index.refresh_dir(&tree.0, &|| true, &mut visited, &mut skipped, &mut changed);
+        assert!(index.hits("old", std::slice::from_ref(&tree.0), 50).0.is_empty());
+        assert_eq!(index.hits("report", std::slice::from_ref(&tree.0), 50).0.len(), 1);
     }
 }
