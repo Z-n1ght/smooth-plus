@@ -27,6 +27,8 @@ impl Edge {
     }
 }
 choice!(Alignment { Center, Left, Right });
+// `HideWhenClosed` keeps its serialized spelling for older config files; in the UI
+// it means hide the whole Dock while that app is the active foreground app.
 choice!(AppVisibility { Default, AlwaysShow, HideWhenClosed, AlwaysHide });
 choice!(StartSort { Recommended, Name, RecentlyUsed, RecentlyInstalled });
 choice!(AppsAs { Grid, List });

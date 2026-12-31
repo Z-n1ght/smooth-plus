@@ -62,7 +62,7 @@ fn subtitle(p: Page) -> &'static str {
         Page::Overview => tr("The settings you use most, in one place"),
         Page::Appearance => tr("Theme, colours, motion and automatic rules"),
         Page::Taskbar => tr("Behaviour, layout and tile order"),
-        Page::AppVisibility => tr("Choose which apps appear on the taskbar"),
+        Page::AppVisibility => tr("Control Dock visibility for each app"),
         Page::Displays => tr("Multiple screens and per-screen overrides"),
         Page::AppsWidgets => tr("Window grouping, click actions and widgets"),
         Page::HomeStart => tr("Home panel, Start and search"),

@@ -5,7 +5,7 @@ use smooth_core::search::fold;
 pub(super) fn visibility_rows(l: &mut List) {
     let st = l.ui.st;
     l.section(tr("App visibility"));
-    l.note(tr("Default follows your Taskbar settings. Hide when closed keeps running apps visible but hides their idle buttons."));
+    l.note(tr("These choices reuse the Taskbar hide behavior for this app: Default follows Taskbar; Always show keeps the Dock visible; Hide in app uses the existing “When in the way” behavior; Always hide uses the existing “Always” behavior."));
     l.field(tr("Search apps"), "", Field::Filter, tr("App name"));
     l.button(tr("Add an app"), tr("Choose an executable file"), tr("Browse…"), Act::PickAppExe);
 
@@ -21,12 +21,8 @@ pub(super) fn visibility_rows(l: &mut List) {
         }
     }
     apps.sort_by_key(|(_, name)| name.to_lowercase());
-    let modes = [
-        (tr("Default"), AppVisibility::Default),
-        (tr("Always show"), AppVisibility::AlwaysShow),
-        (tr("Hide when closed"), AppVisibility::HideWhenClosed),
-        (tr("Always hide"), AppVisibility::AlwaysHide),
-    ];
+    let modes =
+        [(tr("Default"), AppVisibility::Default), (tr("Always show"), AppVisibility::AlwaysShow), (tr("Hide in app"), AppVisibility::HideWhenClosed), (tr("Always hide"), AppVisibility::AlwaysHide)];
     let mut shown = 0;
     for (id, name) in apps {
         if !matches(&name, &id) {

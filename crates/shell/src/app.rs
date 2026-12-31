@@ -1611,7 +1611,9 @@ impl App {
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        let foreground = wins::foreground();
+        let hide = effective_hide_for_window(&self.st, foreground);
+        wins::FOLLOW.store(hide == Hide::Covered, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -1701,18 +1703,12 @@ impl App {
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let catalog = smooth_core::groups::Catalog { apps: &apps, shortcuts: &st.shortcuts, rules: &st.cfg.bar.grouping };
         let windows: Vec<_> = list.iter().map(|w| smooth_core::groups::Window { handle: w.hwnd, aumid: &w.aumid, exe: &w.exe }).collect();
-        let mut effective_pins = st.pins().to_vec();
-        for (id, mode) in &st.cfg.bar.app_visibility {
-            if *mode == smooth_core::config::AppVisibility::AlwaysShow && !effective_pins.contains(id) {
-                effective_pins.push(id.clone());
-            }
-        }
-        let groups = catalog.project(&effective_pins, &windows, &st.groups);
+        let groups = catalog.project(st.pins(), &windows, &st.groups);
         if st.cfg.bar.pins.is_none() && self.pins_were != groups.pins {
             smooth_core::tasks::pins_first(&mut st.order, &groups.pins);
             self.pins_were.clone_from(&groups.pins);
         }
-        let tasks = groups.arrange(&mut st.order, &windows, &st.cfg.bar.hidden_apps, &st.cfg.bar.grouping.order, &st.cfg.bar.app_visibility);
+        let tasks = groups.arrange(&mut st.order, &windows, &st.cfg.bar.hidden_apps, &st.cfg.bar.grouping.order);
         for id in groups.buttons.values().map(|b| &b.icon) {
             if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
                 st.names.insert(id.clone(), util::file_stem(id));
@@ -1737,10 +1733,13 @@ impl App {
         let cfg = &self.st.cfg;
         let list = &self.st.wins;
         let is_game_window = |w: &wins::Win| known_game(&w.exe, &cfg.games.exes);
+        let foreground_hide = effective_hide_for_window(&self.st, front);
+        wins::FOLLOW.store(foreground_hide == Hide::Covered, Relaxed);
         self.reached.clear();
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
-            if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
+            let screen_hide = self.st.wins.iter().find(|w| w.hwnd == front && w.monitor == s.m.id).map_or(self.st.cfg.bar.hide, |w| effective_hide_for_window(&self.st, w.hwnd));
+            if screen_hide == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
             }
             // What is in front on that screen decides, not only what has the keyboard.
@@ -1811,6 +1810,7 @@ impl App {
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
+        let foreground = wins::foreground();
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id);
@@ -1818,12 +1818,19 @@ impl App {
             // pointer bring the dock out at the edge.
             let keep = full && !self.edge_ok(id);
             self.screens[n].keep_off(&self.st, keep);
+            let active = self.st.wins.iter().find(|w| w.hwnd == foreground && w.monitor == id);
+            let mode = active.map_or(self.st.cfg.bar.hide, |w| effective_hide_for_window(&self.st, w.hwnd));
+            let reserve = self.st.cfg.bar.reserve_space && mode == Hide::Never && self.st.cfg.general.replace_taskbar && !self.run.trial;
+            self.screens[n].reserve(&self.st, reserve);
             let s = &self.screens[n];
-            let away = should_hide(self.st.cfg.bar.hide, full, self.reached.contains(&id));
+            let away = should_hide(mode, full, self.reached.contains(&id));
+            if mode == Hide::Always && self.revealed == Some(id) {
+                self.revealed = None;
+            }
             // Only the edge itself, or the pointer already on the bar, calls it back; being merely
             // near the edge usually means pointing at another window, such as a text box.
             // It does not leave from under the pointer, except for something that is full screen.
-            if away && !full && self.revealed.is_none() && (s.side == Side::Here && self.on_ours(s) || self.at_edge(s)) {
+            if away && mode != Hide::Always && !full && self.revealed.is_none() && (s.side == Side::Here && self.on_ours(s) || self.at_edge(s)) {
                 self.revealed = Some(id);
                 self.after(Tick::Look, 400);
             }
@@ -1839,8 +1846,8 @@ impl App {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: pointed || shot || (self.st.home_in_row() || self.st.home_popup()) && self.news(full),
+                middle: mode != Hide::Always && (panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id)),
+                news: mode != Hide::Always && (pointed || shot || (self.st.home_in_row() || self.st.home_popup()) && self.news(full)),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -2882,11 +2889,17 @@ impl App {
         if was.bar.pins.is_some() && now.bar.pins.is_none() {
             self.pins_were.clear();
         }
-        if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps || was.bar.grouping != now.bar.grouping {
+        if was.bar.pins != now.bar.pins
+            || was.bar.hidden_apps != now.bar.hidden_apps
+            || was.bar.app_visibility != now.bar.app_visibility
+            || was.bar.extra_apps != now.bar.extra_apps
+            || was.bar.grouping != now.bar.grouping
+        {
             if was.bar.grouping.order != now.bar.grouping.order && !now.bar.grouping.order.is_empty() {
                 self.st.order.sort_by_key(|k| now.bar.grouping.order.iter().position(|p| p == k).unwrap_or(usize::MAX));
             }
             self.reproject();
+            self.look_around();
         }
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
@@ -3042,6 +3055,41 @@ fn should_hide(mode: Hide, full: bool, reached: bool) -> bool {
         Hide::Always => true,
     }
 }
+fn visibility_for_window(st: &State, hwnd: isize) -> smooth_core::config::AppVisibility {
+    use smooth_core::config::AppVisibility;
+    let Some(button) = st.owner.get(&hwnd).and_then(|id| st.groups.buttons.get(id)) else { return AppVisibility::Default };
+    let rules = &st.cfg.bar.app_visibility;
+    let direct = rules.get(&button.key).or_else(|| rules.get(&button.icon)).or_else(|| button.pins.iter().find_map(|id| rules.get(id)));
+    if let Some(mode) = direct {
+        return *mode;
+    }
+    rules
+        .iter()
+        .find_map(|(id, mode)| {
+            let app = st.apps.iter().find(|app| app.id.eq_ignore_ascii_case(id))?;
+            let target = app.target.as_str();
+            [button.key.as_str(), button.icon.as_str()]
+                .into_iter()
+                .chain(button.pins.iter().map(String::as_str))
+                .any(|candidate| !target.is_empty() && candidate.eq_ignore_ascii_case(target))
+                .then_some(*mode)
+        })
+        .unwrap_or_default()
+}
+fn effective_hide_for_window(st: &State, hwnd: isize) -> Hide {
+    hide_for_visibility(st.cfg.bar.hide, visibility_for_window(st, hwnd))
+}
+fn hide_for_visibility(global: Hide, visibility: smooth_core::config::AppVisibility) -> Hide {
+    use smooth_core::config::AppVisibility::*;
+    match visibility {
+        Default => global,
+        AlwaysShow => Hide::Never,
+        // Use the same native "when in the way" path as the main Taskbar setting:
+        // Windows' work-area behavior and the foreground-window follow hook stay intact.
+        HideWhenClosed => Hide::Covered,
+        AlwaysHide => Hide::Always,
+    }
+}
 /// Apply a notification snapshot without resurrecting IDs dismissed while an older snapshot was queued.
 fn visible_notes(mut notes: Vec<notify::Note>, dismissed: &mut HashSet<u32>) -> Vec<notify::Note> {
     let present: HashSet<u32> = notes.iter().map(|n| n.id).collect();
@@ -3102,6 +3150,15 @@ mod tests {
         assert!(should_hide(Hide::Covered, true, false));
         assert!(should_hide(Hide::Always, false, false));
         assert!(should_hide(Hide::Always, true, false));
+    }
+
+    #[test]
+    fn per_app_modes_select_the_existing_taskbar_hide_modes() {
+        use smooth_core::config::AppVisibility::*;
+        assert_eq!(hide_for_visibility(Hide::Always, Default), Hide::Always);
+        assert_eq!(hide_for_visibility(Hide::Always, AlwaysShow), Hide::Never);
+        assert_eq!(hide_for_visibility(Hide::Never, HideWhenClosed), Hide::Covered);
+        assert_eq!(hide_for_visibility(Hide::Never, AlwaysHide), Hide::Always);
     }
 
     #[test]

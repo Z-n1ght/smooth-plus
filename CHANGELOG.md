@@ -1,5 +1,35 @@
 # Changes
 
+## 1.0.96 - Smooth Plus by Zn1ght
+
+### English
+
+- Make per-app Dock visibility overrides reuse the existing Taskbar hide modes, including the native “When in the way” behavior and work-area handling.
+
+### Vietnamese
+
+- Cho chế độ riêng từng app dùng lại đúng các chế độ ẩn Dock của Thanh tác vụ, bao gồm cơ chế “Khi bị cửa sổ che” và cách Windows xử lý vùng làm việc.
+
+## 1.0.95 - Smooth Plus by Zn1ght
+
+### English
+
+- Make per-app choices control the whole Dock: follow the default, show while active, hide while active, or hide while the app has an open window.
+
+### Vietnamese
+
+- Sửa 4 lựa chọn theo từng app để điều khiển toàn bộ Dock: theo mặc định, luôn hiện khi app active, ẩn khi app active hoặc ẩn khi app còn cửa sổ mở.
+
+## 1.0.94 - Smooth Plus by Zn1ght
+
+### English
+
+- Rebuild taskbar app buttons immediately when a per-app visibility rule changes.
+
+### Vietnamese
+
+- Cập nhật taskbar ngay khi đổi quy tắc ẩn/hiện riêng cho ứng dụng.
+
 ## 1.0.93 - Smooth Plus by Zn1ght
 
 ### English
