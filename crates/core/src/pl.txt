@@ -1225,3 +1225,7 @@ Weather & accounts = Pogoda i konta
 Privacy & presentation = Prywatność i prezentacja
 Update & about = Aktualizacje i informacje
 Quick panel = Panel szybki
+Home button = Przycisk Home
+Show Home button = Pokaż przycisk Home
+Hide Home button = Ukryj przycisk Home
+Hover opens Home, click shows the desktop = Najechanie otwiera Home, kliknięcie pokazuje pulpit

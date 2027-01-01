@@ -426,7 +426,7 @@ pub(super) fn move_tile(item: Island, target: Island) -> Act {
 fn order_rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
     let pinned = cfg.tray.align_right;
-    let order: Vec<Island> = cfg.bar.arranged(pinned).into_iter().filter(|&i| i != Island::Tray).collect();
+    let order: Vec<Island> = cfg.bar.arranged(pinned).into_iter().filter(|&i| !matches!(i, Island::Tray | Island::Pill)).collect();
     let movable = order.iter().take_while(|i| !pinned || !i.system()).count();
     let mut head = l.a.cut_top(46.0).inset(4.0, 0.0);
     if !l.dry {
@@ -503,7 +503,6 @@ fn order_rows(l: &mut List) {
         } else {
             ui.right(if cfg.bar.locked(i) { tr("Locked") } else { tr("Right edge") }, q.cut_right(130.0), 12.0, 400, c.faint);
         }
-        let name = if i == Island::Pill && cfg.bar.home_tile.mode == HomeMode::Hidden { tr("Home (hidden)") } else { name };
         ui.text(name, q, 13.5, 400, c.text);
     }
     l.toggle(tr("Lock dragging on the taskbar"), "", cfg.bar.lock_order, |c| c.bar.lock_order ^= true);
@@ -558,6 +557,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Displays => &["bar.all_screens", "bar.apps_on", "context.screens"],
         Page::AppsWidgets => &["bar.grouping", "bar.buttons", "bar.magnify", "bar.middle_click_closes", "bar.pins", "bar.labels", "bar.hidden_apps", "bar.widgets", "bar.disk", "bar.hidden_widgets"],
         Page::HomeStart => &[
+            "tray.show_desktop",
+            "tray.corner",
             "bar.home_tile",
             "home.media",
             "home.timer",
@@ -887,62 +888,31 @@ fn home_rows(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     let tile = &cfg.bar.home_tile;
-    l.section(tr("Home tile on the taskbar"));
-    l.switch(tr("Show Home tile"), "", tile.mode != HomeMode::Hidden, Act::Set(Rc::new(|c| c.bar.home_tile.toggle())));
-    if tile.mode != HomeMode::Hidden {
-        l.pick(
-            tr("Home display"),
-            "",
-            &[
-                (tr("Greeting"), tile.mode == HomeMode::Greeting, Rc::new(|c| c.bar.home_tile.select(HomeMode::Greeting))),
-                (tr("Icon only"), tile.mode == HomeMode::Icon, Rc::new(|c| c.bar.home_tile.select(HomeMode::Icon))),
-                (tr("Hide when idle"), tile.mode == HomeMode::Activity, Rc::new(|c| c.bar.home_tile.select(HomeMode::Activity))),
-            ],
-        );
-        if tile.mode == HomeMode::Greeting {
-            l.pick(
-                tr("When idle"),
-                "",
-                &[
-                    (tr("Greeting"), tile.idle == HomeIdle::Greeting, Rc::new(|c| c.bar.home_tile.idle = HomeIdle::Greeting)),
-                    (tr("Date"), tile.idle == HomeIdle::Date, Rc::new(|c| c.bar.home_tile.idle = HomeIdle::Date)),
-                    (tr("Clock"), tile.idle == HomeIdle::Clock, Rc::new(|c| c.bar.home_tile.idle = HomeIdle::Clock)),
-                    (tr("Text"), tile.idle == HomeIdle::Custom, Rc::new(|c| c.bar.home_tile.idle = HomeIdle::Custom)),
-                ],
-            );
-            if tile.idle == HomeIdle::Custom {
-                l.field(tr("Custom text"), "", Field::HomeText, tr("Home"));
-            }
-            l.toggle(tr("Show name in greeting"), "", tile.show_name, |c| c.bar.home_tile.show_name ^= true);
-        }
-    } else {
-        l.note(tr("Right-click Start to open Home. The row uses the space of the hidden tile."));
+    l.section(tr("Home button"));
+    l.switch(
+        tr("Show Home button"),
+        tr("Hover opens Home, click shows the desktop"),
+        cfg.tray.show_desktop,
+        Act::Set(Rc::new(|c| c.tray.show_desktop ^= true)),
+    );
+    if cfg.tray.show_desktop {
+        l.adjust(tr("Desktop corner width"), "", cfg.tray.corner.into(), Control::Corner, " px");
     }
-    if matches!(tile.mode, HomeMode::Hidden | HomeMode::Activity) {
-        l.pick(
-            tr("Short alerts"),
-            tr("Volume, codes and notifications"),
-            &[
-                (tr("System tray"), tile.transient == Popups::Tray, Rc::new(|c| c.bar.home_tile.transient = Popups::Tray)),
-                (tr("Center"), tile.transient == Popups::Center, Rc::new(|c| c.bar.home_tile.transient = Popups::Center)),
-                (tr("Off"), tile.transient == Popups::Off, Rc::new(|c| c.bar.home_tile.transient = Popups::Off)),
-            ],
-        );
-    }
-    if !matches!(tile.mode, HomeMode::Activity | HomeMode::Hidden) || tile.transient != Popups::Off {
+    l.section(tr("Notifications"));
+    l.pick(
+        tr("Short alerts"),
+        tr("Volume, codes and notifications"),
+        &[
+            (tr("System tray"), tile.transient == Popups::Tray, Rc::new(|c| c.bar.home_tile.transient = Popups::Tray)),
+            (tr("Center"), tile.transient == Popups::Center, Rc::new(|c| c.bar.home_tile.transient = Popups::Center)),
+            (tr("Off"), tile.transient == Popups::Off, Rc::new(|c| c.bar.home_tile.transient = Popups::Off)),
+        ],
+    );
+    if tile.transient != Popups::Off {
         l.adjust(tr("Volume popup"), "", tile.volume_ms.into(), Control::VolumeTime, " ms");
     }
+    l.section(tr("Home panel"));
     l.toggle(tr("Show name in Home panel"), "", tile.panel_name, |c| c.bar.home_tile.panel_name ^= true);
-    l.section(tr("Home activity on the bar"));
-    l.toggle(tr("Music on the bar"), "", tile.player, |c| c.bar.home_tile.player ^= true);
-    if tile.player && tile.mode != HomeMode::Activity {
-        l.toggle(tr("Keep paused music"), "", tile.paused, |c| c.bar.home_tile.paused ^= true);
-    }
-    l.toggle(tr("Timer and focus on the bar"), "", tile.timer, |c| c.bar.home_tile.timer ^= true);
-    l.toggle(tr("Upcoming events on the bar"), "", tile.events, |c| c.bar.home_tile.events ^= true);
-    l.toggle(tr("T3 Code on the bar"), "", tile.agents, |c| c.bar.home_tile.agents ^= true);
-    l.toggle(tr("Small changes"), tr("Caps Lock, Num Lock and another sound output show for a moment"), tile.changes, |c| c.bar.home_tile.changes ^= true);
-    l.section(tr("What the pill opens"));
     l.toggle(tr("Music in Home panel"), "", cfg.home.media, |c| c.home.media ^= true);
     l.toggle(tr("Timer and focus in Home panel"), "", cfg.home.timer, |c| c.home.timer ^= true);
     l.toggle(tr("Stash in Home panel"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
@@ -1014,10 +984,6 @@ fn tray_rows(l: &mut List) {
         tray::clock(l);
     }
     l.toggle(tr("Notification bell"), "Win + N", t.bell, |c| c.tray.bell ^= true);
-    l.toggle(tr("Show desktop"), tr("Home button at the end of the status box"), t.show_desktop, |c| c.tray.show_desktop ^= true);
-    if t.show_desktop {
-        l.adjust(tr("Desktop corner width"), "", t.corner.into(), Control::Corner, " px");
-    }
 }
 
 fn quick_rows(l: &mut List) {

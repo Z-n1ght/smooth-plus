@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.120 - Smooth Plus by Zn1ght
+
+### English
+
+- Replace the old Home tile settings with controls for the merged Home button and Home panel: the on/off switch now shows or hides the Home button at the end of the status box.
+
+### Vietnamese
+
+- Thay cài đặt ô Home cũ bằng điều khiển cho nút Home đã gộp và bảng Home: nút bật/tắt giờ bật hoặc ẩn nút Home ở cuối hộp trạng thái.
+
 ## 1.0.119 - Smooth Plus by Zn1ght
 
 ### English

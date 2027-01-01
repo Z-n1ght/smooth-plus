@@ -3,7 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{Alignment, GroupMode, HomeMode, Island};
+use smooth_core::config::{Alignment, GroupMode};
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
@@ -244,15 +244,9 @@ fn items(st: &State, sh: &Shared, mut ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Smooth Plus"), Act::Open(What::Update)), None];
             }
-            if *m == Menu::Tile(Island::Pill) {
-                v.push(i(g::HIDE, tr("Hide Home tile"), Act::Set(Rc::new(|c| c.bar.home_tile.toggle()))));
-                v.push(i(g::HOME, tr("Hide when idle"), Act::Set(Rc::new(|c| c.bar.home_tile.select(HomeMode::Activity)))));
-            } else {
-                v.push(i(g::HOME, tr("Open Home panel"), Act::Open(What::Home)));
-                if st.cfg.bar.home_tile.mode == HomeMode::Hidden {
-                    v.push(i(g::ADD, tr("Show Home tile"), Act::Set(Rc::new(|c| c.bar.home_tile.toggle()))));
-                }
-            }
+            v.push(i(g::HOME, tr("Open Home panel"), Act::Open(What::Home)));
+            let (glyph, label) = if st.cfg.tray.show_desktop { (g::HIDE, tr("Hide Home button")) } else { (g::ADD, tr("Show Home button")) };
+            v.push(i(glyph, label, Act::Set(Rc::new(|c| c.tray.show_desktop ^= true))));
             if st.editor.can_undo() {
                 v.push(i(g::BACK, tr("Undo"), crate::editor::Command::Undo.into()));
             }
