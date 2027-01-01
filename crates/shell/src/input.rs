@@ -669,8 +669,11 @@ impl App {
         }
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
+        let on_home = is_home_button(hit.map(|(_, slot, _)| slot), spot.as_ref().map(|s| &s.0));
         let rest = if calling {
             1000
+        } else if on_home {
+            HOME_HOVER_MS
         } else if matches!(spot, Some((Act::App(_), _))) {
             self.st.cfg.bar.buttons.hover_ms as u64
         } else {
@@ -681,7 +684,9 @@ impl App {
             _ => None,
         };
         if self.soft {
-            let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
+            let over_home = self.panel() == Some(&What::Home) && is_home_button(hit.map(|(_, slot, _)| slot), spot.as_ref().map(|s| &s.0));
+            let over_it = over_home
+                || matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
             match (&windows, self.panel()) {
                 (Some(a), Some(What::Windows(b))) if a == b => self.cancel(Tick::Unhover),
                 // From one app to the next without waiting.
@@ -720,6 +725,23 @@ impl App {
         }
         let Some((s, r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
         let mon = self.screens[n].m.id;
+        // The Home button at the end of the status box opens the Home panel when hovered, so the
+        // separate Home tile on the left is no longer needed; clicking it still shows the desktop.
+        if is_home_button(Some(slot), Some(&s.act)) && self.pointer.is_some_and(|(w, x, y)| w == win && r.contains(x, y)) {
+            if self.panel() == Some(&What::Home) {
+                if self.soft {
+                    self.cancel(Tick::Unhover);
+                }
+                return;
+            }
+            if self.soft || self.shown.panel.is_none() {
+                self.cancel(Tick::Unhover);
+                self.st.now = util::local_now();
+                self.st.day = self.st.today();
+                self.open_soft(What::Home, mon, r);
+                return;
+            }
+        }
         if let (Act::App(id), Slot::Bar(_)) = (&s.act, slot) {
             if !self.st.cfg.context.presentation && self.st.cfg.bar.buttons.previews && !self.st.windows_on(id, mon).is_empty() {
                 if self.soft || self.shown.panel.is_none() {
@@ -2288,6 +2310,15 @@ fn capture_preserves_popup(act: Option<&Act>) -> bool {
     matches!(act, Some(Act::Screenshot)) || matches!(act, Some(Act::Url(url)) if url.starts_with("ms-screenclip:"))
 }
 
+/// How long the pointer rests on the Home button before its panel opens.
+const HOME_HOVER_MS: u64 = 200;
+
+/// The merged Home button: the Show desktop button at the end of the status box. Clicking it shows
+/// the desktop, while hovering it opens the Home panel.
+fn is_home_button(slot: Option<Slot>, act: Option<&Act>) -> bool {
+    slot == Some(Slot::Bar(Island::Status)) && matches!(act, Some(Act::Desktop))
+}
+
 fn volume_moves_icon(dx: f32, dy: f32, edge: smooth_core::config::Edge, over_target: bool, adjust_only: bool) -> bool {
     if adjust_only || dx.hypot(dy) <= APP_DRAG {
         return false;
@@ -2364,6 +2395,15 @@ mod tests {
         assert_eq!(wheel_window(&windows, 99, 120), Some(30));
         assert_eq!(wheel_window(&windows[..1], 10, -120), None);
         assert_eq!(wheel_window(&windows, 20, 0), None);
+    }
+
+    #[test]
+    fn hovering_the_status_desktop_button_is_the_merged_home_button() {
+        assert!(is_home_button(Some(Slot::Bar(Island::Status)), Some(&Act::Desktop)));
+        assert!(!is_home_button(Some(Slot::Bar(Island::Apps)), Some(&Act::Desktop)));
+        assert!(!is_home_button(Some(Slot::Bar(Island::Status)), Some(&Act::Screenshot)));
+        assert!(!is_home_button(Some(Slot::Pop), Some(&Act::Desktop)));
+        assert!(!is_home_button(None, Some(&Act::Desktop)));
     }
 
     #[test]

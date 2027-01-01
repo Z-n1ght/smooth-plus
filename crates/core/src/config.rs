@@ -197,7 +197,7 @@ impl Island {
 }
 
 /// Settings format version, for one-time migrations of saved settings.
-const CONFIG_VERSION: u8 = 1;
+const CONFIG_VERSION: u8 = 2;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1176,6 +1176,10 @@ impl Config {
         if schema < 1 {
             c.tray.seconds = true;
         }
+        // 1.0.119 merged the separate Home tile into the Home button at the end of the status box.
+        if schema < 2 {
+            c.bar.home_tile.select(HomeMode::Hidden);
+        }
         c
     }
     pub fn repair(&mut self) {
@@ -1454,6 +1458,17 @@ mod tests {
     #[test]
     fn a_new_install_keeps_the_dock_visible() {
         assert_eq!(Config::default().bar.hide, Hide::Never);
+    }
+
+    #[test]
+    fn old_configs_hide_the_separate_home_tile_once() {
+        let mut c = Config::parse("[bar.home_tile]\nmode = \"icon\"\n");
+        assert_eq!(c.bar.home_tile.mode, HomeMode::Hidden);
+        assert_eq!(c.schema, CONFIG_VERSION);
+        // Choosing the old tile again after the merge is kept on the next launch.
+        c.bar.home_tile.select(HomeMode::Icon);
+        let again = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(again.bar.home_tile.mode, HomeMode::Icon);
     }
 
     #[test]

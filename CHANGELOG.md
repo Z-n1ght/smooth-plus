@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.119 - Smooth Plus by Zn1ght
+
+### English
+
+- Merge the separate Home tile into the Home button at the end of the status box: clicking it shows the desktop, and hovering opens the Home panel.
+
+### Vietnamese
+
+- Gộp ô Home riêng thành một nút Home duy nhất ở cuối hộp trạng thái: bấm vào để về màn hình nền, rê chuột vào để mở bảng Home.
+
 ## 1.0.118 - Smooth Plus by Zn1ght
 
 ### English

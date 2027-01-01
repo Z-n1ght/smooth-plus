@@ -87,7 +87,7 @@ pub(crate) fn status_cell(ui: &mut Ui, item: StatusItem, q: Rect) {
         }
         StatusItem::Screenshot => (tr("Screenshot"), String::new(), Act::Screenshot, Menu::Bar),
         StatusItem::TaskManager => (tr("Task Manager"), String::new(), Act::Url("taskmgr.exe".into()), Menu::Bar),
-        StatusItem::Desktop => (tr("Show desktop"), String::new(), Act::Desktop, Menu::Bar),
+        StatusItem::Desktop => (tr("Home"), tr("Show desktop").to_owned(), Act::Desktop, Menu::Bar),
     };
     let (s, q) = button(ui, q, name, &detail, act, menu);
     s.drag = Some(status_drag(item));
@@ -408,7 +408,7 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
         }
         if item == StatusItem::Desktop && cfg.show_desktop {
             f.add(cell + 2.0, |ui, r| {
-                let (s, r) = button(ui, r, tr("Show desktop"), "", Act::Desktop, Menu::Bar);
+                let (s, r) = button(ui, r, tr("Home"), tr("Show desktop"), Act::Desktop, Menu::Bar);
                 s.drag = Some(status_drag(StatusItem::Desktop));
                 glyph(ui, r, g::HOME, 16.0, ui.c.text);
             });
