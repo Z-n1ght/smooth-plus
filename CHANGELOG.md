@@ -1,5 +1,19 @@
 # Changes
 
+## 1.0.121 - Smooth Plus by Zn1ght
+
+### English
+
+- Keep Caps Lock and Num Lock alerts visible above open panels, honor the selected System tray or Center position, and prevent the toast from stretching the dock.
+- Keep Settings open when Quick Settings is opened from the dock, and add a minimize button to the Settings window.
+- Avoid losing the first dock volume-wheel event while the global wheel hook starts.
+
+### Vietnamese
+
+- Hiện thông báo Caps Lock và Num Lock phía trên bảng đang mở, theo đúng vị trí Khay hệ thống hoặc Giữa đã chọn, đồng thời không làm dock bị kéo dài.
+- Giữ cửa sổ Cài đặt khi mở Quick Settings từ dock và thêm nút thu nhỏ.
+- Tránh làm mất thao tác cuộn volume đầu tiên khi khởi động wheel hook.
+
 ## 1.0.120 - Smooth Plus by Zn1ght
 
 ### English

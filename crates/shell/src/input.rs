@@ -685,8 +685,7 @@ impl App {
         };
         if self.soft {
             let over_home = self.panel() == Some(&What::Home) && is_home_button(hit.map(|(_, slot, _)| slot), spot.as_ref().map(|s| &s.0));
-            let over_it = over_home
-                || matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
+            let over_it = over_home || matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
             match (&windows, self.panel()) {
                 (Some(a), Some(What::Windows(b))) if a == b => self.cancel(Tick::Unhover),
                 // From one app to the next without waiting.

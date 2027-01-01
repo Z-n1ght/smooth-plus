@@ -39,6 +39,7 @@ Dismiss = Bỏ qua
 in = sau
 now = bây giờ
 Close = Đóng
+Minimize = Thu nhỏ
 Code from = Mã từ
 Stash = Mục đã lưu
 To do = Việc cần làm

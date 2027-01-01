@@ -3,7 +3,7 @@
 use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::sync::{Mutex, Once};
+use std::sync::{mpsc, Mutex, Once};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -97,18 +97,24 @@ static WHEEL_HOOK: Once = Once::new();
 /// scrolling. A dedicated thread keeps the hook independent of painting and layout.
 fn start_wheel_hook() {
     WHEEL_HOOK.call_once(|| {
-        smooth_platform::util::thread("dock wheel", || unsafe {
+        let (ready, installed) = mpsc::sync_channel(1);
+        smooth_platform::util::thread("dock wheel", move || unsafe {
             let hook = match SetWindowsHookExW(WH_MOUSE_LL, Some(wheel_hook), None, 0) {
                 Ok(hook) => hook,
                 Err(error) => {
                     eprintln!("dock wheel hook: {error}");
+                    let _ = ready.send(false);
                     return;
                 }
             };
+            let _ = ready.send(true);
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
             let _ = UnhookWindowsHookEx(hook);
         });
+        // The first wheel can arrive as soon as the dock is painted. Do not let it
+        // race the hook thread's installation and fall through to the foreground app.
+        let _ = installed.recv_timeout(std::time::Duration::from_secs(2));
     });
 }
 

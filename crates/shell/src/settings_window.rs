@@ -118,6 +118,12 @@ impl SettingsWindow {
             win::visible(self.hwnd, false);
         }
     }
+
+    pub fn minimize(&self) {
+        unsafe {
+            let _ = ShowWindow(hwnd(self.hwnd), SW_MINIMIZE);
+        }
+    }
 }
 
 impl Drop for SettingsWindow {
@@ -202,10 +208,11 @@ mod tests {
 
     #[test]
     fn header_drags_but_buttons_search_and_body_do_not() {
-        let controls = [rect(780.0, 20.0, 34.0, 32.0), rect(650.0, 20.0, 100.0, 30.0)];
+        let controls = [rect(780.0, 20.0, 34.0, 32.0), rect(742.0, 20.0, 34.0, 32.0), rect(650.0, 20.0, 100.0, 30.0)];
         assert!(title_drag(350.0, 30.0, &controls));
         assert!(!title_drag(100.0, 30.0, &controls));
         assert!(!title_drag(790.0, 30.0, &controls));
+        assert!(!title_drag(750.0, 30.0, &controls));
         assert!(!title_drag(700.0, 30.0, &controls));
         assert!(!title_drag(350.0, 100.0, &controls));
     }

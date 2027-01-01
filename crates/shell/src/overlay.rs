@@ -11,7 +11,7 @@ use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Bitmap, Gfx, Glass, Layer, Shape, Thumbs};
 use smooth_core::config::BarShape;
-use smooth_core::config::{Edge, Island};
+use smooth_core::config::{Edge, Island, Popups};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
@@ -69,6 +69,14 @@ pub fn panel_owner(w: &What) -> Option<Island> {
 }
 pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
+}
+
+fn short_alert_anchor(transient: Popups, vertical: bool, w: f32, h: f32, status: Option<Rect>) -> Rect {
+    let center = if vertical { rect(w / 2.0, h / 2.0, 0.0, 0.0) } else { rect(w / 2.0, 0.0, 0.0, 0.0) };
+    match transient {
+        Popups::Tray => status.unwrap_or(center),
+        Popups::Center | Popups::Off => center,
+    }
 }
 
 /// How much of the bar a screen shows.
@@ -365,7 +373,8 @@ impl Overlay {
         let toast_over_panel = panel.is_some() && st.pill() == Pill::Toast;
         if toast_over_panel {
             let size = views::bar::size(st, &sh, self.ctx, Island::Pill);
-            let anchor = if st.edge(self.m.id).vertical() { rect(self.ctx.w / 2.0, self.ctx.h / 2.0, 0.0, 0.0) } else { rect(self.ctx.w, 0.0, 0.0, 0.0) };
+            let status = places.iter().find(|(i, _)| *i == Island::Status).map(|(_, r)| *r);
+            let anchor = short_alert_anchor(st.cfg.bar.home_tile.transient, st.edge(self.m.id).vertical(), self.ctx.w, self.ctx.h, status);
             let popup = layout::popover(st, self.ctx, anchor, size);
             if let Some((_, r)) = places.iter_mut().find(|(i, _)| *i == Island::Pill) {
                 *r = popup;
@@ -405,7 +414,8 @@ impl Overlay {
                 }
             }
         }
-        self.backdrop(st, &places, motion)?;
+        let backdrop_places = without_detached_alert(&places, toast_over_panel);
+        self.backdrop(st, &backdrop_places, motion)?;
         let drag = shown.held.as_ref().filter(|(monitor, _)| *monitor == self.m.id).map(|(_, d)| d);
         if let Some(d) = drag {
             if vertical {
@@ -416,10 +426,11 @@ impl Overlay {
                 d.preview(&mut places, self.ctx.w);
             }
         }
-        // Short alerts float above the row at the far right edge, so they do not cover the dock.
+        // Short alerts float above the row, either by the status box or over its centre.
         if st.home_popup() && panel.is_none() && menu.is_none() && !places.iter().any(|p| p.0 == Island::Pill) {
             let size = views::bar::size(st, &sh, self.ctx, Island::Pill);
-            let anchor = if vertical { rect(self.ctx.w / 2.0, self.ctx.h / 2.0, 0.0, 0.0) } else { rect(self.ctx.w, 0.0, 0.0, 0.0) };
+            let status = places.iter().find(|(i, _)| *i == Island::Status).map(|(_, r)| *r);
+            let anchor = short_alert_anchor(st.cfg.bar.home_tile.transient, vertical, self.ctx.w, self.ctx.h, status);
             places.push((Island::Pill, layout::popover(st, self.ctx, anchor, size)));
         }
         let bottom = st.edge(self.m.id) == Edge::Bottom;
@@ -608,14 +619,18 @@ impl Overlay {
                 if !self.toast_lifted {
                     if let Some(k) = self.carriers.iter().position(|(i, _)| *i == Island::Pill) {
                         let (_, carrier) = self.carriers.remove(k);
+                        carrier.visual.Children()?.Remove(&s.glass.root)?;
                         self.bars.Children()?.Remove(&carrier.visual)?;
+                    } else {
+                        // A restored or partially rebuilt surface can already be a direct child.
+                        let _ = self.bars.Children()?.Remove(&s.glass.root);
                     }
-                    self.bars.Children()?.Remove(&s.glass.root)?;
-                    self.toast_lifted = true;
-                } else {
+                }
+                if self.toast_lifted {
                     self.panels.Children()?.Remove(&s.glass.root)?;
                 }
                 self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                self.toast_lifted = true;
             }
         } else if self.toast_lifted {
             if let Some((_, s)) = self.bar.iter().find(|(i, _)| *i == Island::Pill) {
@@ -1212,6 +1227,10 @@ fn extends_to_edge(st: &State, w: &What) -> bool {
     matches!(w, What::Island(i) if *i != Island::Pill || st.home_in_row())
 }
 
+fn without_detached_alert(places: &[(Island, Rect)], toast_over_panel: bool) -> Vec<(Island, Rect)> {
+    places.iter().copied().filter(|(island, _)| !toast_over_panel || *island != Island::Pill).collect()
+}
+
 impl Drop for Overlay {
     fn drop(&mut self) {
         self.thumbs.clear();
@@ -1256,5 +1275,19 @@ mod tests {
         assert_eq!(Side::of(Scene { news: true, middle: true, ..away }), Side::Pill);
         assert_eq!(Side::of(Scene { middle: true, ..away }), Side::Panel);
         assert!(Side::Pill.shows(Island::Pill) && !Side::Pill.shows(Island::Apps));
+    }
+    #[test]
+    fn short_alert_anchor_obeys_tray_and_center_preferences() {
+        let status = rect(1480.0, 980.0, 220.0, 56.0);
+        assert_eq!(short_alert_anchor(Popups::Tray, false, 1920.0, 1080.0, Some(status)), status);
+        assert_eq!(short_alert_anchor(Popups::Tray, false, 1920.0, 1080.0, None), rect(960.0, 0.0, 0.0, 0.0));
+        assert_eq!(short_alert_anchor(Popups::Center, false, 1920.0, 1080.0, Some(status)), rect(960.0, 0.0, 0.0, 0.0));
+        assert_eq!(short_alert_anchor(Popups::Center, true, 1920.0, 1080.0, Some(status)), rect(960.0, 540.0, 0.0, 0.0));
+    }
+    #[test]
+    fn detached_toast_does_not_stretch_the_taskbar_rail() {
+        let places = [(Island::Apps, rect(500.0, 1000.0, 500.0, 60.0)), (Island::Status, rect(1020.0, 1000.0, 300.0, 60.0)), (Island::Pill, rect(1720.0, 900.0, 180.0, 100.0))];
+        assert_eq!(without_detached_alert(&places, true), places[..2]);
+        assert_eq!(without_detached_alert(&places, false), places);
     }
 }

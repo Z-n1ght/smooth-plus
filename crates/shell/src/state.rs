@@ -206,6 +206,7 @@ pub enum Act {
     Section(usize),
     Toggle(What),
     Close,
+    MinimizeSettings,
     App(String),
     Windows(String),
     Launch(String),

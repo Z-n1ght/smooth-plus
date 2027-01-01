@@ -94,6 +94,8 @@ impl App {
                 if w == What::Start && self.st.bar_search && self.panel() == Some(&What::Start) {
                     self.end_bar_search(false);
                     self.open(w, Some(at.monitor), Some(at.from));
+                } else if matches!(self.panel(), Some(What::Settings(_))) && self.shown.menu.as_ref().is_some_and(|p| p.what == w) {
+                    self.close_menu()
                 } else if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
@@ -104,6 +106,11 @@ impl App {
                 }
             }
             Act::Close => self.close(true),
+            Act::MinimizeSettings => {
+                if let Some(screen) = self.screen(at.monitor).filter(|_| matches!(self.panel(), Some(What::Settings(_)))) {
+                    screen.settings.minimize();
+                }
+            }
             Act::SearchFiles(files) => {
                 self.st.search_files = files;
                 crate::search::select_page(&mut self.st, 0);

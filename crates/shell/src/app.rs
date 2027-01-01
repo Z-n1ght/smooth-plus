@@ -1973,6 +1973,19 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        // Quick panels opened from the dock can sit above Settings without replacing
+        // its independent window or losing the page and scroll position.
+        if matches!(self.panel(), Some(What::Settings(_))) && matches!(what, What::Quick(_)) {
+            let monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| self.here());
+            let from = from.or_else(|| self.screen(monitor).and_then(|s| s.island(Island::Status))).unwrap_or_default();
+            self.clear_tray_menu();
+            self.shown.tip = None;
+            self.cancel(Tick::Tip);
+            self.focus = None;
+            self.shown.menu = Some(Panel { what, monitor, from });
+            self.dirty |= topic::VIEW;
+            return;
+        }
         let previous_settings_scroll = self.shown.panel.as_ref().and_then(|p| {
             let What::Settings(page) = p.what else { return None };
             Some((page, self.screen(p.monitor)?.surface(Slot::Sheet)?.scroll_offset()?))

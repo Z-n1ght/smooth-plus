@@ -143,6 +143,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(46.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::MINIMIZE, tr("Minimize"), Act::MinimizeSettings);
     let e = &ui.st.editor;
     let mut action = |label: &str, kind, cmd: Command| {
         let width = ui.p.measure(label, 12.5, 600) + 26.0;
@@ -889,12 +890,7 @@ fn home_rows(l: &mut List) {
     let cfg = &st.cfg;
     let tile = &cfg.bar.home_tile;
     l.section(tr("Home button"));
-    l.switch(
-        tr("Show Home button"),
-        tr("Hover opens Home, click shows the desktop"),
-        cfg.tray.show_desktop,
-        Act::Set(Rc::new(|c| c.tray.show_desktop ^= true)),
-    );
+    l.switch(tr("Show Home button"), tr("Hover opens Home, click shows the desktop"), cfg.tray.show_desktop, Act::Set(Rc::new(|c| c.tray.show_desktop ^= true)));
     if cfg.tray.show_desktop {
         l.adjust(tr("Desktop corner width"), "", cfg.tray.corner.into(), Control::Corner, " px");
     }

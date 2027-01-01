@@ -38,6 +38,7 @@ Dismiss = Odrzuć
 in = za
 now = teraz
 Close = Zamknij
+Minimize = Minimalizuj
 Code from = Kod od:
 Stash = Schowek
 To do = Do zrobienia
