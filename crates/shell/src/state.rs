@@ -976,7 +976,7 @@ impl State {
             HomeMode::Activity if self.home_button_shown() => false,
             HomeMode::Activity => match self.pill() {
                 Pill::Idle | Pill::Toast | Pill::Shot | Pill::Code => false,
-                Pill::Volume => self.cfg.bar.home_tile.transient != Popups::Off,
+                Pill::Volume => self.cfg.bar.home_tile.transient == Popups::DynamicHome,
                 _ => true,
             },
             HomeMode::Hidden => false,
@@ -989,7 +989,8 @@ impl State {
     /// activity alone; only the Dynamic Home choice lets them replace it.
     pub fn home_activity_pill(&self) -> Pill {
         let transient = self.cfg.bar.home_tile.transient;
-        self.pill_impl(transient != Popups::Off, transient == Popups::DynamicHome)
+        let inline = transient == Popups::DynamicHome;
+        self.pill_impl(inline, inline)
     }
     pub fn home_activity_inline(&self) -> bool {
         self.home_button_shown() && self.cfg.bar.home_tile.mode == HomeMode::Activity && self.home_activity_pill() != Pill::Idle
@@ -999,9 +1000,8 @@ impl State {
             return false;
         }
         match self.pill() {
-            // Keep the existing inline volume control for every non-Off
-            // transient destination.
-            Pill::Volume => self.cfg.bar.home_tile.transient != Popups::Off,
+            // Volume stays beside Home only when Dynamic Home is selected.
+            Pill::Volume => self.cfg.bar.home_tile.transient == Popups::DynamicHome,
             Pill::Toast | Pill::Shot | Pill::Code => self.cfg.bar.home_tile.transient == Popups::DynamicHome,
             _ => false,
         }
@@ -1161,10 +1161,10 @@ mod tests {
         assert!(!st.home_popup());
         for location in [Popups::Tray, Popups::Center] {
             st.cfg.bar.home_tile.transient = location;
-            assert_eq!(st.home_activity_pill(), Pill::Volume);
-            assert!(st.home_activity_inline());
-            assert!(st.home_alert_inline());
-            assert!(!st.home_popup());
+            assert_ne!(st.home_activity_pill(), Pill::Volume);
+            assert!(!st.home_activity_inline());
+            assert!(!st.home_alert_inline());
+            assert!(st.home_popup());
         }
         st.cfg.bar.home_tile.transient = Popups::Off;
         assert!(!st.home_activity_inline());
@@ -1172,13 +1172,15 @@ mod tests {
         assert!(!st.home_popup());
         st.cfg.bar.home_tile.transient = Popups::Tray;
         st.cfg.tray.show_desktop = false;
-        assert!(st.home_in_row());
+        assert!(!st.home_in_row());
         assert!(!st.home_activity_inline());
+        assert!(st.home_popup());
         st.cfg.tray.show_desktop = true;
         st.cfg.tray.hidden_buttons.push(StatusItem::Desktop);
         assert!(!st.home_button_shown());
-        assert!(st.home_in_row());
+        assert!(!st.home_in_row());
         assert!(!st.home_activity_inline());
+        assert!(st.home_popup());
     }
     #[test]
     fn volume_feedback_uses_the_existing_volume_pill() {

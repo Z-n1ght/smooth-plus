@@ -59,6 +59,7 @@ Unknown artist = Nieznany wykonawca
 Position = Położenie
 Previous = Poprzedni
 Play = Odtwórz
+Play or pause music = Odtwarzaj lub wstrzymaj muzykę
 Next = Następny
 End = Zakończ
 Focus: alerts are quiet = Skupienie: powiadomienia wyciszone

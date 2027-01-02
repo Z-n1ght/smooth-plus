@@ -172,6 +172,7 @@ fn results(query: &str) -> Vec<Hit> {
         (Shortcuts, 0, "Alt+Tab", "chuyển cửa sổ alt tab"),
         (Shortcuts, 0, "Volume keys", "phím âm lượng media keys"),
         (Shortcuts, 0, "Win+V", "clipboard what you copied win v"),
+        (Shortcuts, 0, "Play or pause music", "ctrl space media music play pause nhạc phát tạm dừng"),
         (Shortcuts, 0, "Ctrl + Alt shortcuts", "phím tắt ctrl alt số home preset"),
         (Shortcuts, 0, "All shortcuts", "tất cả phím tắt shortcuts"),
         (DataAccounts, 0, "T3 Code", "t3 code ai limits hạn mức"),

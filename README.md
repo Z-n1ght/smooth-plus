@@ -11,18 +11,18 @@
 Smooth Plus takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **Current release: 1.0.124** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
+> **Current release: 1.0.125** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
 > It runs natively and is careful with your taskbar. `smooth.exe --try` starts it beside the normal taskbar and changes nothing.
 
 ## Smooth Plus by Zn1ght (English first)
 
 Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](https://github.com/fursonek/smooth). It keeps the original project’s native Windows shell approach and extends it with additional Taskbar layout, Home, appearance, widget, tray, browser-profile, folder, preset, context-rule and MSI installation controls.
 
-### What's new in 1.0.124
+### What's new in 1.0.125
 
-- <kbd>Ctrl</kbd>+<kbd>Space</kbd> toggles available music when Smooth Plus is not using keyboard focus; ordinary Space remains unchanged.
-- Scroll over the docked music widget to adjust system volume, with feedback shown in the existing volume pill.
-- The live waveform follows track progress, and media shortcuts stay in sync as tracks and keyboard focus change.
+- Settings → Shortcuts now lists <kbd>Ctrl</kbd>+<kbd>Space</kbd> for play/pause; it works when a track is available and no text field has focus.
+- Volume feedback from scrolling over the docked music widget or sound button now follows the selected *Short alerts* destination.
+- Choose System tray or Center for a popup there, or Dynamic Home to keep volume feedback beside Home.
 - The dock clock shows seconds by default, including after upgrading an older settings file. You can turn them off under *Settings → System tray → Show seconds*.
 
 ![Docked music widget beside Home, with sample album art and waveform](docs/images/media-dock.png)
@@ -49,11 +49,11 @@ Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](ht
 
 Smooth Plus by **Zn1ght** là bản mod cộng đồng dựa trên [Smooth của fursonek](https://github.com/fursonek/smooth). Dự án giữ hướng tiếp cận native Windows của bản gốc và mở rộng các tùy chọn Taskbar, Home, giao diện, widget, system tray, profile trình duyệt, folder icon, preset, context rule và cài đặt MSI.
 
-#### Điểm mới trong 1.0.124
+#### Điểm mới trong 1.0.125
 
-- Dùng <kbd>Ctrl</kbd>+<kbd>Space</kbd> để bật/tắt nhạc khi Smooth Plus không giữ focus bàn phím; phím Space thường không đổi.
-- Cuộn trên widget nhạc ở dock để chỉnh âm lượng hệ thống; phản hồi hiển thị bằng pill âm lượng quen thuộc.
-- Waveform trực tiếp bám theo tiến trình bài hát; phím tắt media tự cập nhật theo bài hát và focus bàn phím.
+- Cài đặt → Phím tắt giờ liệt kê <kbd>Ctrl</kbd>+<kbd>Space</kbd> để phát/tạm dừng nhạc; phím hoạt động khi có bài và không có ô nhập liệu đang focus.
+- Phản hồi âm lượng khi cuộn widget nhạc hoặc nút âm thanh trên dock giờ theo vị trí *Thông báo ngắn* đã chọn.
+- Chọn Khay hệ thống hoặc Giữa để hiện popup tại đó, hoặc Home động để hiện âm lượng cạnh Home.
 - Đồng hồ dock mặc định hiện giây, kể cả khi nâng cấp từ file cấu hình cũ. Có thể tắt trong *Cài đặt → System tray → Hiện giây*.
 
 ![Widget nhạc gắn cạnh Home, có ảnh bìa và waveform mẫu](docs/images/media-dock.png)

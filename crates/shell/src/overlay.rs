@@ -88,7 +88,7 @@ fn short_alert_popup(st: &State, ctx: Ctx, transient: Popups, anchor: Rect, size
 }
 
 fn short_alert_detached(st: &State) -> bool {
-    matches!(st.pill(), Pill::Toast | Pill::Shot | Pill::Code) && !st.home_alert_inline() && st.cfg.bar.home_tile.transient != Popups::Off
+    matches!(st.pill(), Pill::Volume | Pill::Toast | Pill::Shot | Pill::Code) && !st.home_alert_inline() && st.cfg.bar.home_tile.transient != Popups::Off
 }
 
 /// How much of the bar a screen shows.
@@ -1332,9 +1332,15 @@ mod tests {
             st.code = Some(Code { digits: "482913".into(), from: "App".into(), copied: false, until: Instant::now() + Duration::from_secs(5) });
             assert!(short_alert_detached(&st), "verification-code alerts should leave the dock too");
             st.code = None;
+            st.volume_until = Some(Instant::now() + Duration::from_secs(5));
+            assert!(short_alert_detached(&st), "volume feedback should use the selected popup location");
+            st.volume_until = None;
         }
 
         st.cfg.bar.home_tile.transient = Popups::DynamicHome;
+        st.volume_until = Some(Instant::now() + Duration::from_secs(5));
+        assert!(!short_alert_detached(&st), "Dynamic Home keeps volume feedback inline");
+        st.volume_until = None;
         st.toast = Some(toast());
         assert!(!short_alert_detached(&st), "a visible Dynamic Home keeps the alert inline");
         st.toast = None;

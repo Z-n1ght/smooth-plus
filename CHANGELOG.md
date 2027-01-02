@@ -1,5 +1,17 @@
 # Changes
 
+## 1.0.125 - Smooth Plus by Zn1ght
+
+### English
+
+- List Ctrl+Space in Settings as the play/pause music shortcut.
+- Route volume feedback from the docked music widget and sound button to the selected Short alerts destination: System tray or Center popups, or inline beside Home with Dynamic Home.
+
+### Vietnamese
+
+- Thêm Ctrl+Space vào danh sách phím tắt trong Cài đặt để phát/tạm dừng nhạc.
+- Phản hồi âm lượng khi cuộn widget nhạc hoặc nút âm thanh trên dock đi theo vị trí Thông báo ngắn đã chọn: popup ở Khay hệ thống hoặc Giữa, hay hiển thị cạnh Home khi chọn Home động.
+
 ## 1.0.124 - Smooth Plus by Zn1ght
 
 ### English

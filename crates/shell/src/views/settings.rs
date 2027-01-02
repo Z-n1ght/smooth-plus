@@ -1135,6 +1135,7 @@ fn keys_rows(l: &mut List) {
         ("Win + Space", tr("Keyboard layout")),
         ("Win + V", tr("What you copied")),
         ("Win + Ctrl + V", tr("Sound")),
+        ("Ctrl + Space", tr("Play or pause music")),
         ("Alt + Tab", tr("Switch windows")),
         ("Ctrl + ↵", tr("Open a result as administrator")),
         ("Esc", tr("Close")),
