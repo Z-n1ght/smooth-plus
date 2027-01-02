@@ -733,7 +733,9 @@ impl App {
         let mon = self.screens[n].m.id;
         // The Home button at the end of the status box opens the Home panel when hovered, so the
         // separate Home tile on the left is no longer needed; clicking it still shows the desktop.
-        if is_home_button(Some(slot), Some(&s.act)) && self.pointer.is_some_and(|(w, x, y)| w == win && r.contains(x, y)) {
+        // Overlay::hit also maps the extended Show desktop corner to the Home spot. Do not
+        // require that point to be inside the visible button rectangle a second time.
+        if is_home_button(Some(slot), Some(&s.act)) && self.pointer.is_some_and(|(w, _, _)| w == win) {
             if self.panel() == Some(&What::Home) {
                 if self.soft {
                     self.cancel(Tick::Unhover);

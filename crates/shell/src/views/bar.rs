@@ -789,6 +789,8 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let name = st.app_name(&t.id);
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
+            let zalo_alert = alert && st.is_zalo_task(t) && !st.cfg.context.presentation;
+            let zalo_count = if zalo_alert { st.zalo_unread_count() } else { 0 };
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows", ["okno", "okna", "okien"])) };
             let folder = t.id.strip_prefix("folder:");
             let s = ui.spot(r.center(r.w - 2.0, r.h - 4.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
@@ -815,25 +817,31 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Drawn::Folder(icons)
             } else {
                 match ui.st.icon(&t.id) {
-                    Some(b) => match badge {
-                        Some(label) => {
-                            let color = st.cfg.bar.grouping.colors.get(key).and_then(|v| Color::parse(v)).unwrap_or_else(|| {
-                                let colors = [0x8ebaff, 0xf8b06c, 0x88e4c0, 0xd0a2ff, 0xf698b9, 0x8ad7f8];
-                                let i = label.bytes().map(|b| b as usize).sum::<usize>() % colors.len();
-                                smooth_core::color::rgb(colors[i])
-                            });
-                            let left = info.is_some_and(|b| b.icon.starts_with("profile:") || b.icon.to_ascii_lowercase().ends_with(".lnk"));
-                            Drawn::Badged(b, label, color, left)
+                    Some(b) => {
+                        if zalo_count > 0 {
+                            Drawn::NotificationBadge(b, notification_count_label(zalo_count), c.bad)
+                        } else {
+                            match badge {
+                                Some(label) => {
+                                    let color = st.cfg.bar.grouping.colors.get(key).and_then(|v| Color::parse(v)).unwrap_or_else(|| {
+                                        let colors = [0x8ebaff, 0xf8b06c, 0x88e4c0, 0xd0a2ff, 0xf698b9, 0x8ad7f8];
+                                        let i = label.bytes().map(|b| b as usize).sum::<usize>() % colors.len();
+                                        smooth_core::color::rgb(colors[i])
+                                    });
+                                    let left = info.is_some_and(|b| b.icon.starts_with("profile:") || b.icon.to_ascii_lowercase().ends_with(".lnk"));
+                                    Drawn::Badged(b, label, color, left)
+                                }
+                                None => Drawn::Icon(b, 1.0),
+                            }
                         }
-                        None => Drawn::Icon(b, 1.0),
-                    },
+                    }
                     None => Drawn::Letter(name),
                 }
             };
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
-            if alert && st.is_zalo_task(t) && !st.cfg.context.presentation {
+            if zalo_alert && zalo_count == 0 {
                 let size = (icon.w * 0.30).clamp(6.0, 8.0);
-                let dot = rect(icon.right() - size * 0.72, icon.y - size * 0.28, size, size);
+                let dot = notification_badge_rect(icon, size);
                 ui.out.sprites.push(Sprite { key: format!("notice:{}", t.id), r: dot, draw: Drawn::Dot(c.bad), magnify: false });
             }
             if t.windows.is_empty() || cfg.indicator == Indicator::Off {
@@ -897,6 +905,20 @@ pub fn doing(p: Phase) -> &'static str {
         Phase::Working | Phase::Idle => tr("At work"),
     }
 }
+
+/// Keep the Zalo alert badge inside its icon so a neighboring dock icon cannot cover its edge.
+fn notification_badge_rect(icon: Rect, size: f32) -> Rect {
+    rect(icon.right() - size - 1.0, icon.y + 1.0, size, size)
+}
+
+fn notification_count_label(count: usize) -> String {
+    if count > 99 {
+        "99+".into()
+    } else {
+        count.to_string()
+    }
+}
+
 fn idle_text(st: &State) -> String {
     let tile = &st.cfg.bar.home_tile;
     if st.cfg.context.presentation {
@@ -928,9 +950,9 @@ pub fn greeting(st: &State, show_name: bool) -> String {
 pub fn music_color(st: &State) -> Color {
     st.cover.as_ref().and_then(|c| c.2).filter(|_| st.cfg.look.album_colour).unwrap_or(st.pal.accent)
 }
-/// A brighter version of the track colour for the part of the visualizer not yet played.
+/// The unplayed part of the visualizer uses the same text colour.
 pub fn music_upcoming_color(palette: Palette) -> Color {
-    palette.track.mix(palette.text.alpha(0.32), 0.5)
+    palette.text
 }
 
 /// Where the picture of a screenshot sits in the pill.
@@ -1357,6 +1379,22 @@ pub fn code(ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn notification_badge_stays_inside_its_icon() {
+        use super::*;
+        let icon = rect(10.0, 20.0, 32.0, 32.0);
+        let badge = notification_badge_rect(icon, 8.0);
+        assert!(badge.x >= icon.x && badge.y >= icon.y);
+        assert!(badge.right() <= icon.right() && badge.bottom() <= icon.bottom());
+    }
+
+    #[test]
+    fn notification_count_label_caps_large_counts() {
+        assert_eq!(super::notification_count_label(2), "2");
+        assert_eq!(super::notification_count_label(99), "99");
+        assert_eq!(super::notification_count_label(100), "99+");
+    }
+
+    #[test]
     fn greeting_does_not_leak_the_system_name_when_turned_off() {
         use super::*;
         let mut st = State::new(Default::default(), smooth_platform::util::system_look());
@@ -1372,6 +1410,7 @@ mod tests {
         }
         st.cfg.general.name = "Desk".into();
         st.cfg.bar.home_tile.show_name = false;
+        st.cfg.bar.home_tile.panel_name = true;
         assert!(!idle_text(&st).contains("Desk"));
         assert!(greeting(&st, st.cfg.bar.home_tile.panel_name).ends_with(", Desk"));
     }
@@ -1386,5 +1425,13 @@ mod tests {
         use super::*;
         let st = State::new(Default::default(), smooth_platform::util::system_look());
         assert!(matches!(whole(&st, Island::Media).map(|(_, action)| action), Some(Act::Toggle(What::Widget(Island::Media)))));
+    }
+
+    #[test]
+    fn music_visualizer_uses_track_colour_and_white_for_upcoming() {
+        use super::*;
+        let st = State::new(Default::default(), smooth_platform::util::system_look());
+        assert_eq!(super::music_upcoming_color(st.pal), st.pal.text);
+        assert_eq!(super::music_color(&st), st.pal.accent);
     }
 }

@@ -145,6 +145,7 @@ pub enum Drawn {
     Icon(Rc<Bitmap>, f32),
     Artwork(Rc<Bitmap>, f32),
     Badged(Rc<Bitmap>, String, Color, bool),
+    NotificationBadge(Rc<Bitmap>, String, Color),
     Folder(Vec<Rc<Bitmap>>),
     /// Name to take a letter from while there is no icon.
     Letter(String),
@@ -170,6 +171,7 @@ impl PartialEq for Drawn {
             (Drawn::Artwork(a, x), Drawn::Artwork(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Badged(a, x, c, i), Drawn::Badged(b, y, d, j)) => Rc::ptr_eq(a, b) && x == y && c == d && i == j,
+            (Drawn::NotificationBadge(a, x, c), Drawn::NotificationBadge(b, y, d)) => Rc::ptr_eq(a, b) && x == y && c == d,
             (Drawn::Folder(a), Drawn::Folder(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Rc::ptr_eq(x, y)),
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Fill(a, x), Drawn::Fill(b, y)) => a == b && x == y,
@@ -498,6 +500,13 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             p.stroke(badge.inset(0.5, 0.5), side / 2.0, 1.0, c.solid);
             let fg = if color.contrast(Color::WHITE) > color.contrast(Color::BLACK) { Color::WHITE } else { Color::BLACK };
             p.text(label, badge, Ui::style(if label.len() > 1 { side * 0.54 } else { side * 0.66 }, 700, fg, Align::Center));
+        }
+        Drawn::NotificationBadge(b, label, color) => {
+            p.image_fit(b, r, 1.0);
+            let side = (r.h * 0.53).clamp(11.0, 18.0).min(r.w);
+            let badge = rect(r.right() - side, r.y, side, side);
+            p.fill(badge, side / 2.0, *color);
+            p.text(label, badge, Ui::style(if label.len() > 1 { side * 0.54 } else { side * 0.66 }, 700, Color::WHITE, Align::Center));
         }
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),

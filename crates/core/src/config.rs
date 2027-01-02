@@ -198,6 +198,8 @@ impl Island {
 
 /// Settings format version, for one-time migrations of saved settings.
 const CONFIG_VERSION: u8 = 2;
+/// Portable first-run preferences; user identities, accounts and machine-specific paths stay out.
+const NEW_USER_DEFAULTS: &str = include_str!("new-user-defaults.toml");
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -222,7 +224,7 @@ pub struct Config {
 }
 impl Default for Config {
     fn default() -> Self {
-        Self {
+        let mut config = Self {
             schema: CONFIG_VERSION,
             general: General::default(),
             context: Default::default(),
@@ -239,7 +241,18 @@ impl Default for Config {
             feeds: Feeds::default(),
             ai: Ai::default(),
             bluetooth: BluetoothCfg::default(),
-        }
+        };
+        let defaults: toml::Table = NEW_USER_DEFAULTS.parse().expect("valid packaged defaults");
+        apply_default_section(&defaults, "bar", &mut config.bar);
+        apply_default_section(&defaults, "home", &mut config.home);
+        apply_default_section(&defaults, "tray", &mut config.tray);
+        config
+    }
+}
+
+fn apply_default_section<T: for<'de> Deserialize<'de>>(defaults: &toml::Table, key: &str, target: &mut T) {
+    if let Some(value) = defaults.get(key).cloned().and_then(|value| value.try_into().ok()) {
+        *target = value;
     }
 }
 
@@ -1465,6 +1478,30 @@ mod tests {
     #[test]
     fn a_new_install_keeps_the_dock_visible() {
         assert_eq!(Config::default().bar.hide, Hide::Never);
+    }
+
+    #[test]
+    fn new_installs_use_portable_preferences_from_this_machine() {
+        let cfg = Config::default();
+        assert_eq!(cfg.bar.hidden_widgets, vec![Island::Disk, Island::Ai, Island::Cpu, Island::Memory, Island::ScreenTime, Island::Wallpaper]);
+        assert_eq!(cfg.bar.geometry.priority.get(&Island::Media), Some(&Priority::Normal));
+        assert_eq!(cfg.bar.grouping.chrome, GroupMode::Profile);
+        assert_eq!(cfg.bar.home_tile.mode, HomeMode::Activity);
+        assert_eq!(cfg.bar.home_tile.previous, HomeMode::Activity);
+        assert!(cfg.bar.home_tile.changes);
+        assert!(!cfg.bar.home_tile.panel_name);
+        assert!(cfg.home.ring);
+        assert_eq!(cfg.tray.corner, 6);
+        assert_eq!(cfg.tray.hidden_buttons, vec![StatusItem::Network]);
+
+        assert!(cfg.general.name.is_empty());
+        assert!(cfg.presets.is_empty());
+        assert!(cfg.bar.pins.is_none());
+        assert!(cfg.bar.start_pins.is_none());
+        assert!(cfg.bar.tray_pins.is_empty());
+        assert!(cfg.feeds.calendars.is_empty());
+        assert!(cfg.ai.accounts.is_empty());
+        assert!(cfg.bluetooth.devices.is_empty());
     }
 
     #[test]

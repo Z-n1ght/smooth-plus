@@ -1103,8 +1103,14 @@ impl State {
         windows.extend(self.balloon_notes.iter().map(|(n, _)| n.clone()));
         windows
     }
+    pub fn zalo_unread_count(&self) -> usize {
+        if self.zalo_active() {
+            return 0;
+        }
+        self.notes.iter().filter(|n| !self.zalo_seen.contains(&n.id) && !self.cfg.alerts.muted.contains(&n.aumid) && self.is_zalo_note(n)).count()
+    }
     fn zalo_has_notification(&self) -> bool {
-        !self.zalo_active() && self.notes.iter().any(|n| !self.zalo_seen.contains(&n.id) && !self.cfg.alerts.muted.contains(&n.aumid) && self.is_zalo_note(n))
+        self.zalo_unread_count() > 0
     }
     /// Whether a window or text belongs to Zalo.
     pub fn is_zalo_name(&self, s: &str) -> bool {
@@ -1341,18 +1347,24 @@ mod tests {
         st.notes = vec![note("Zalo", "com.vng.zalo")];
         // The initial Windows snapshot has no "new" IDs and Zalo may have no visible window.
         assert!(st.alert(&pinned));
+        assert_eq!(st.zalo_unread_count(), 1);
         assert!(!st.alert(&task("chrome", &[8])));
         st.active = 7;
         st.acknowledge_zalo_notes();
         assert!(!st.alert(&pinned));
+        assert_eq!(st.zalo_unread_count(), 0);
         st.active = 8;
         assert!(!st.alert(&pinned));
         let mut next = note("Zalo", "com.vng.zalo");
         next.id = 2;
-        st.notes.push(next);
+        let mut another = note("Zalo", "com.vng.zalo");
+        another.id = 3;
+        st.notes.extend([next, another]);
         assert!(st.alert(&pinned));
+        assert_eq!(st.zalo_unread_count(), 2);
         st.cfg.alerts.muted.push("com.vng.zalo".into());
         assert!(!st.alert(&pinned));
+        assert_eq!(st.zalo_unread_count(), 0);
         st.cfg.alerts.muted.clear();
         st.notes.clear();
         st.acknowledge_zalo_notes();

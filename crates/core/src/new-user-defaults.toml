@@ -1,0 +1,22 @@
+[bar]
+hidden_widgets = ["disk", "ai", "cpu", "memory", "screen-time", "wallpaper"]
+
+[bar.geometry.priority]
+media = "normal"
+
+[bar.grouping]
+chrome = "profile"
+
+[bar.home_tile]
+changes = true
+mode = "activity"
+panel_name = false
+previous = "activity"
+
+[home]
+ring = true
+
+[tray]
+corner = 6
+buttons = ["overflow", "weather", "privacy", "keyboard", "language", "network", "volume", "battery", "clock", "bell", "screenshot", "task-manager", "desktop"]
+hidden_buttons = ["network"]

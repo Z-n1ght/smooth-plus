@@ -1264,6 +1264,7 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         st.cfg.bar.geometry.shape = smooth_core::config::BarShape::Islands;
         st.cfg.bar.home_tile.mode = smooth_core::config::HomeMode::Hidden;
+        st.cfg.bar.home_tile.previous = smooth_core::config::HomeMode::Icon;
         assert!(!extends_to_edge(&st, &What::Island(Island::Pill)));
         assert!(extends_to_edge(&st, &What::Island(Island::Status)));
         st.cfg.bar.home_tile.toggle();
