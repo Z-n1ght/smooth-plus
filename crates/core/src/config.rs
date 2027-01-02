@@ -883,6 +883,20 @@ impl QuickCfg {
             self.tiles.push(t);
         }
     }
+    pub fn toggle_slider(&mut self, slider: QuickSlider) {
+        if self.sliders.contains(&slider) {
+            self.sliders.retain(|x| *x != slider);
+        } else {
+            self.sliders.push(slider);
+        }
+    }
+    pub fn toggle_card(&mut self, card: QuickCard) {
+        if self.cards.contains(&card) {
+            self.cards.retain(|x| *x != card);
+        } else {
+            self.cards.push(card);
+        }
+    }
     pub fn step(&mut self, t: QuickTile, back: bool) {
         let Some(i) = self.tiles.iter().position(|x| *x == t) else { return };
         let to = if back {
@@ -1204,6 +1218,24 @@ impl Config {
             let t = self.quick.tiles[i];
             if self.quick.tiles[..i].contains(&t) {
                 self.quick.tiles.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+        let mut i = 0;
+        while i < self.quick.sliders.len() {
+            let slider = self.quick.sliders[i];
+            if self.quick.sliders[..i].contains(&slider) {
+                self.quick.sliders.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+        let mut i = 0;
+        while i < self.quick.cards.len() {
+            let card = self.quick.cards[i];
+            if self.quick.cards[..i].contains(&card) {
+                self.quick.cards.remove(i);
             } else {
                 i += 1;
             }
@@ -1558,6 +1590,33 @@ mod tests {
         assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
         c.bar.floating_panels = true;
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+
+    #[test]
+    fn quick_cards_can_be_hidden_restored_and_persist_in_order() {
+        let mut c = Config::default();
+        c.quick.toggle_card(QuickCard::Bluetooth);
+        assert_eq!(c.quick.cards, [QuickCard::Network, QuickCard::Sound, QuickCard::Power]);
+        c.quick.toggle_card(QuickCard::Bluetooth);
+        assert_eq!(c.quick.cards, [QuickCard::Network, QuickCard::Sound, QuickCard::Power, QuickCard::Bluetooth]);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()).quick.cards, c.quick.cards);
+    }
+
+    #[test]
+    fn quick_sliders_can_be_hidden_restored_and_persist_in_order() {
+        let mut c = Config::default();
+        c.quick.toggle_slider(QuickSlider::Volume);
+        assert_eq!(c.quick.sliders, [QuickSlider::Brightness]);
+        c.quick.toggle_slider(QuickSlider::Volume);
+        assert_eq!(c.quick.sliders, [QuickSlider::Brightness, QuickSlider::Volume]);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()).quick.sliders, c.quick.sliders);
+    }
+
+    #[test]
+    fn duplicate_quick_controls_are_repaired_without_reenabling_hidden_controls() {
+        let c = Config::parse("[quick]\nsliders = [\"volume\", \"brightness\", \"volume\"]\ncards = [\"power\", \"network\", \"power\"]\n");
+        assert_eq!(c.quick.sliders, [QuickSlider::Volume, QuickSlider::Brightness]);
+        assert_eq!(c.quick.cards, [QuickCard::Power, QuickCard::Network]);
     }
 
     #[test]

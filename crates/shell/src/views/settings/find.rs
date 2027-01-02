@@ -160,6 +160,8 @@ fn results(query: &str) -> Vec<Hit> {
         (TrayAlerts, 0, "Second time zone", "múi giờ thứ hai time zone"),
         (TrayAlerts, 0, "Notification bell", "chuông thông báo notification bell"),
         (TrayAlerts, 1, "Quick settings tiles", "bảng nhanh quick settings tiles win a"),
+        (TrayAlerts, 1, "Quick settings cards", "bảng nhanh thẻ cards network bluetooth sound power"),
+        (TrayAlerts, 1, "Quick settings sliders", "bảng nhanh thanh trượt sliders brightness volume âm thanh ánh sáng"),
         (TrayAlerts, 1, "Bluetooth devices", "bluetooth device name icon customize thiết bị"),
         (TrayAlerts, 2, "Do not disturb", "không làm phiền do not disturb dnd"),
         (TrayAlerts, 2, "Show in the pill", "hiện trong pill notifications"),

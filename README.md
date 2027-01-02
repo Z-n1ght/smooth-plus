@@ -11,12 +11,17 @@
 Smooth Plus takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **Current release: 1.0.126** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
+> **Current release: 1.0.127** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
 > It runs natively and is careful with your taskbar. `smooth.exe --try` starts it beside the normal taskbar and changes nothing.
 
 ## Smooth Plus by Zn1ght (English first)
 
 Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](https://github.com/fursonek/smooth). It keeps the original project’s native Windows shell approach and extends it with additional Taskbar layout, Home, appearance, widget, tray, browser-profile, folder, preset, context-rule and MSI installation controls.
+
+### What's new in 1.0.127
+
+- Quick Settings now has individual show/hide switches for the Network, Bluetooth, Sound and Power cards, plus the Brightness and Volume sliders. Visible controls keep their order, and each choice is saved.
+- Long song titles scroll slowly to the left and loop in the compact music player; this follows *Settings → Appearance → Motion → Scroll long titles*.
 
 ### What's new in 1.0.126
 
@@ -55,6 +60,11 @@ Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](ht
 ### Tiếng Việt
 
 Smooth Plus by **Zn1ght** là bản mod cộng đồng dựa trên [Smooth của fursonek](https://github.com/fursonek/smooth). Dự án giữ hướng tiếp cận native Windows của bản gốc và mở rộng các tùy chọn Taskbar, Home, giao diện, widget, system tray, profile trình duyệt, folder icon, preset, context rule và cài đặt MSI.
+
+#### Điểm mới trong 1.0.127
+
+- Cài đặt nhanh có công tắc ẩn/hiện riêng cho các thẻ Mạng, Bluetooth, Âm thanh, Nguồn điện và thanh trượt Độ sáng, Âm lượng. Các mục đang hiện giữ nguyên thứ tự và từng lựa chọn được lưu lại.
+- Tên bài hát dài chạy từ phải sang trái rồi lặp lại trong trình phát nhạc gọn; tính năng theo *Cài đặt → Giao diện → Chuyển động → Cuộn tiêu đề dài*.
 
 #### Điểm mới trong 1.0.126
 

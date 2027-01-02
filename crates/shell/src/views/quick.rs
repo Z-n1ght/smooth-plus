@@ -14,6 +14,9 @@ const TRAY_COLS: usize = 8;
 const QUICK_COLS: usize = 5;
 const QUICK_ROW: f32 = 58.0;
 const QUICK_GAP: f32 = 6.0;
+const QUICK_CARD_ROW: f32 = 62.0;
+const QUICK_CARD_GAP: f32 = 8.0;
+const QUICK_CARD_COLS: usize = 2;
 const MIXER_AREA: f32 = 194.0;
 
 fn tray(st: &State) -> Vec<usize> {
@@ -35,6 +38,23 @@ fn quick_tiles_height(count: usize) -> f32 {
     } else {
         rows as f32 * QUICK_ROW + (rows - 1) as f32 * QUICK_GAP
     }
+}
+
+fn quick_card_rows(count: usize) -> usize {
+    count.min(smooth_core::config::QuickCard::ALL.len()).div_ceil(QUICK_CARD_COLS)
+}
+
+fn quick_cards_height(count: usize) -> f32 {
+    let rows = quick_card_rows(count);
+    if rows == 0 {
+        0.0
+    } else {
+        rows as f32 * QUICK_CARD_ROW + (rows - 1) as f32 * QUICK_CARD_GAP
+    }
+}
+
+fn quick_slider_count(sliders: &[smooth_core::config::QuickSlider], has_brightness: bool) -> usize {
+    sliders.iter().filter(|slider| **slider != smooth_core::config::QuickSlider::Brightness || has_brightness).count()
 }
 
 fn tiles_area(st: &State) -> f32 {
@@ -117,11 +137,34 @@ fn quick_settings_height_tracks_shortcut_rows() {
     assert_eq!(quick_rows(usize::MAX), smooth_core::config::QuickTile::ALL.len().div_ceil(QUICK_COLS));
 }
 
+#[test]
+fn quick_settings_height_tracks_visible_wide_cards() {
+    assert_eq!(quick_card_rows(0), 0);
+    assert_eq!(quick_cards_height(0), 0.0);
+    assert_eq!(quick_card_rows(1), 1);
+    assert_eq!(quick_cards_height(1), QUICK_CARD_ROW);
+    assert_eq!(quick_cards_height(2), QUICK_CARD_ROW);
+    assert_eq!(quick_card_rows(3), 2);
+    assert_eq!(quick_cards_height(3), QUICK_CARD_ROW * 2.0 + QUICK_CARD_GAP);
+    assert_eq!(quick_cards_height(4), QUICK_CARD_ROW * 2.0 + QUICK_CARD_GAP);
+}
+
+#[test]
+fn quick_settings_height_tracks_visible_sliders() {
+    use smooth_core::config::QuickSlider::*;
+    assert_eq!(quick_slider_count(&[], true), 0);
+    assert_eq!(quick_slider_count(&[Volume], false), 1);
+    assert_eq!(quick_slider_count(&[Brightness, Volume], false), 1);
+    assert_eq!(quick_slider_count(&[Brightness, Volume], true), 2);
+}
+
 fn main_height(st: &State, ctx: Ctx) -> f32 {
-    let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
+    let sliders = quick_slider_count(&st.cfg.quick.sliders, brightness(st, ctx).is_some()) as f32;
     let rows = if show_grid(st, ctx) { tray(st).len().div_ceil(TRAY_COLS).min(2) } else { 0 };
     let icons = if rows > 0 { 28.0 + rows as f32 * 42.0 + 8.0 } else { 0.0 };
-    PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + tiles_area(st) + icons + 36.0
+    let cards = quick_cards_height(st.cfg.quick.cards.len());
+    let cards_gap = if cards > 0.0 { 12.0 } else { 0.0 };
+    PAD * 2.0 + cards + cards_gap + sliders * 48.0 + tiles_area(st) + icons + 36.0
 }
 
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
@@ -304,21 +347,24 @@ fn draw_card(ui: &mut Ui, r: Rect, card: smooth_core::config::QuickCard) {
 
 fn cards(ui: &mut Ui, mut area: Rect) {
     let order = ui.st.cfg.quick.cards.clone();
-    let rows = order.len().div_ceil(2);
-    for (index, row) in order.chunks(2).enumerate() {
-        for (card, r) in row.iter().zip(area.cut_top(62.0).columns(2, 8.0)) {
+    let rows = quick_card_rows(order.len());
+    for (index, row) in order.chunks(QUICK_CARD_COLS).enumerate() {
+        for (card, r) in row.iter().zip(area.cut_top(QUICK_CARD_ROW).columns(QUICK_CARD_COLS, QUICK_CARD_GAP)) {
             draw_card(ui, r, *card);
         }
         if index + 1 < rows {
-            area.cut_top(8.0);
+            area.cut_top(QUICK_CARD_GAP);
         }
     }
 }
 
 fn main(ui: &mut Ui, mut a: Rect, scrolled: bool) {
     let (st, c) = (ui.st, ui.c);
-    cards(ui, a.cut_top(132.0));
-    a.cut_top(12.0);
+    let card_height = quick_cards_height(st.cfg.quick.cards.len());
+    if card_height > 0.0 {
+        cards(ui, a.cut_top(card_height));
+        a.cut_top(12.0);
+    }
     let label = tr("Volume mixer");
     for slider in st.cfg.quick.sliders.iter().copied() {
         match slider {

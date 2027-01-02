@@ -447,6 +447,15 @@ fn media_label(sh: &Shared, title: &str, artist: &str, width: f32) -> String {
     format!("{}{suffix}", fit_media_text(sh, title, title_width, size, weight))
 }
 
+fn media_scroll_label(title: &str, artist: &str) -> String {
+    let artist = artist.trim();
+    if artist.is_empty() {
+        title.to_owned()
+    } else {
+        format!("{title} · {artist}")
+    }
+}
+
 fn player(f: &mut Flow, st: &State) {
     let w = &st.cfg.bar.widgets;
     let Some(t) = &st.track else {
@@ -455,6 +464,7 @@ fn player(f: &mut Flow, st: &State) {
     let c = f.c;
     let title = if t.title.is_empty() { st.app_name(&t.app) } else { t.title.clone() };
     let label = media_label(f.sh, &title, &t.artist, 128.0);
+    let scroll_label = media_scroll_label(&title, &t.artist);
     if w.cover {
         f.add(27.0, |ui, r| {
             let r = r.center(26.0, 26.0);
@@ -488,7 +498,12 @@ fn player(f: &mut Flow, st: &State) {
             ui.p.fill(rect(wave.x, wave.bottom() - 1.0, wave.w, 1.0), 0.0, upcoming);
             ui.p.fill(rect(wave.x, wave.bottom() - 1.0, wave.w * progress, 1.0), 0.0, played);
         }
-        ui.center(&label, rect(r.x, r.cy() - 16.0, r.w, 16.0), 12.0, 600, c.text);
+        let text = rect(r.x, r.cy() - 16.0, r.w, 16.0);
+        if ui.p.measure(&scroll_label, 12.0, 600) > text.w && st.cfg.look.marquee && st.look.animations {
+            ui.out.marquee = Some((text, scroll_label.clone(), Ui::style(12.0, 600, c.text, Align::Left)));
+        } else {
+            ui.center(&label, text, 12.0, 600, c.text);
+        }
     });
     if w.remaining && t.duration > 0.0 {
         f.gap(6.0);
@@ -1378,6 +1393,12 @@ pub fn code(ui: &mut Ui) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scrolling_music_label_keeps_the_full_title_and_artist() {
+        assert_eq!(super::media_scroll_label("A very long song title", "  Example Artist  "), "A very long song title · Example Artist");
+        assert_eq!(super::media_scroll_label("A very long song title", "  "), "A very long song title");
+    }
+
     #[test]
     fn notification_badge_stays_inside_its_icon() {
         use super::*;

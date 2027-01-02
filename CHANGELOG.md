@@ -1,5 +1,17 @@
 # Changes
 
+## 1.0.127 - Smooth Plus by Zn1ght
+
+### English
+
+- Add independent show/hide switches for the Network, Bluetooth, Sound and Power Quick Settings cards, and the Brightness and Volume sliders; keep the visible items' order and save each choice.
+- Scroll long song titles to the left and loop them in the compact music player.
+
+### Vietnamese
+
+- Thêm công tắc ẩn/hiện riêng cho các thẻ Mạng, Bluetooth, Âm thanh, Nguồn điện trong Cài đặt nhanh và thanh trượt Độ sáng, Âm lượng; giữ thứ tự mục đang hiện và lưu từng lựa chọn.
+- Cho tên bài hát dài chạy từ phải sang trái rồi lặp lại trong trình phát nhạc gọn.
+
 ## 1.0.126 - Smooth Plus by Zn1ght
 
 ### English

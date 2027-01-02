@@ -1014,6 +1014,30 @@ fn quick_rows(l: &mut List) {
         let on = cfg.quick.tiles.contains(&t);
         l.switch(label, "", on, Act::Set(Rc::new(move |c| c.quick.toggle(t))));
     }
+    l.section(tr("Quick settings cards"));
+    l.note(tr("Turn a card off to remove it from Quick Settings. Turn it back on here to add it again."));
+    for card in QuickCard::ALL {
+        let label = match card {
+            QuickCard::Network => tr("Network"),
+            QuickCard::Bluetooth => tr("Bluetooth"),
+            QuickCard::Sound => tr("Sound"),
+            QuickCard::Power => tr("Power"),
+        };
+        let card = *card;
+        let on = cfg.quick.cards.contains(&card);
+        l.switch(label, "", on, Act::Set(Rc::new(move |c| c.quick.toggle_card(card))));
+    }
+    l.section(tr("Quick settings sliders"));
+    l.note(tr("Turn a slider off to remove it from Quick Settings. Turn it back on here to add it again."));
+    for slider in QuickSlider::ALL {
+        let label = match slider {
+            QuickSlider::Brightness => tr("Brightness"),
+            QuickSlider::Volume => tr("Volume"),
+        };
+        let slider = *slider;
+        let on = cfg.quick.sliders.contains(&slider);
+        l.switch(label, "", on, Act::Set(Rc::new(move |c| c.quick.toggle_slider(slider))));
+    }
     l.section(tr("Bluetooth devices"));
     if st.net.devices.is_empty() {
         l.note(tr("Pair a device in Windows to customize its name and icon."));
