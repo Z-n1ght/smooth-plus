@@ -124,25 +124,39 @@ pub struct Wave {
     props: CompositionPropertySet,
     shapes: Vec<CompositionSpriteShape>,
 }
-const BAR: [&HSTRING; 5] = [h!("a"), h!("b"), h!("c"), h!("d"), h!("e")];
+const MIN_BARS: usize = 5;
+const MAX_BARS: usize = 32;
+
+pub fn wave_level(levels: &[f32; 5], index: usize, count: usize) -> f32 {
+    let at = index as f32 * (levels.len() - 1) as f32 / (count.max(2) - 1) as f32;
+    let lo = at.floor() as usize;
+    let hi = (lo + 1).min(levels.len() - 1);
+    let blend = at - lo as f32;
+    let band = levels[lo] + (levels[hi] - levels[lo]) * blend;
+    let detail = 0.72 + 0.28 * (0.5 + 0.5 * (index as f32 * 2.399_963_1).sin());
+    let loudness = (band * 1.4).sqrt().clamp(0.0, 1.0);
+    (loudness * detail).clamp(0.0, 1.0)
+}
 
 impl Wave {
-    pub fn new(gfx: &Gfx, r: Rect, col: Color) -> Result<Wave> {
+    pub fn new(gfx: &Gfx, r: Rect, played: Color, upcoming: Color, progress: f32) -> Result<Wave> {
         let c = &gfx.compositor;
         let visual = c.CreateShapeVisual()?;
         visual.SetSize(v2(r.w, r.h))?;
         visual.SetOffset(v3(r.x, r.y))?;
         let props = c.CreatePropertySet()?;
-        let step = r.w / BAR.len() as f32;
+        let count = ((r.w / 4.0).round() as usize).clamp(MIN_BARS, MAX_BARS);
+        let step = r.w / count as f32;
         let w = (step * 0.62).round().max(2.0);
         let mut shapes = vec![];
-        for (i, n) in BAR.iter().enumerate() {
-            props.InsertScalar(n, 0.0)?;
+        for i in 0..count {
+            let name = format!("bar{i}");
+            props.InsertScalar(&HSTRING::from(name.as_str()), 0.0)?;
             let geo = c.CreateRoundedRectangleGeometry()?;
             geo.SetCornerRadius(v2(w / 2.0, w / 2.0))?;
             let x = (i as f32 * step + (step - w) / 2.0).round();
-            let tall = format!("({w} + ({} - {w}) * p.{n})", r.h);
-            for (name, e) in [(h!("Size"), format!("Vector2({w}, {tall})")), (h!("Offset"), format!("Vector2({x}, ({} - {tall}) / 2)", r.h))] {
+            let tall = format!("({w} + ({} - {w}) * p.{name})", r.h);
+            for (name, e) in [(h!("Size"), format!("Vector2({w}, {tall})")), (h!("Offset"), format!("Vector2({x}, {} - {tall})", r.h))] {
                 let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
                 e.SetReferenceParameter(h!("p"), &props)?;
                 geo.StartAnimation(name, &e)?;
@@ -152,21 +166,27 @@ impl Wave {
             shapes.push(s);
         }
         let w = Wave { visual, props, shapes };
-        w.color(gfx, col)?;
+        w.color(gfx, played, upcoming, progress)?;
         Ok(w)
     }
-    pub fn color(&self, gfx: &Gfx, col: Color) -> Result<()> {
-        let b = gfx.compositor.CreateColorBrushWithColor(ui_color(col))?;
-        self.shapes.iter().try_for_each(|s| s.SetFillBrush(&b))
+    pub fn color(&self, gfx: &Gfx, played: Color, upcoming: Color, progress: f32) -> Result<()> {
+        let (played, upcoming) = (gfx.compositor.CreateColorBrushWithColor(ui_color(played))?, gfx.compositor.CreateColorBrushWithColor(ui_color(upcoming))?);
+        let progress = progress.clamp(0.0, 1.0);
+        for (i, shape) in self.shapes.iter().enumerate() {
+            let color = if (i as f32 + 0.5) / self.shapes.len() as f32 <= progress { &played } else { &upcoming };
+            shape.SetFillBrush(color)?;
+        }
+        Ok(())
     }
     /// Loudness of each bar, 0–1; it is reached in `time`.
     pub fn set(&self, levels: &[f32; 5], time: Duration) -> Result<()> {
         let c = self.props.Compositor()?;
-        for (n, v) in BAR.iter().zip(levels) {
+        let count = self.shapes.len();
+        for i in 0..count {
             let a = c.CreateScalarKeyFrameAnimation()?;
-            a.InsertKeyFrameWithEasingFunction(1.0, v.clamp(0.0, 1.0), &c.CreateLinearEasingFunction()?)?;
+            a.InsertKeyFrameWithEasingFunction(1.0, wave_level(levels, i, count), &c.CreateLinearEasingFunction()?)?;
             a.SetDuration(span(time))?;
-            self.props.StartAnimation(n, &a)?;
+            self.props.StartAnimation(&HSTRING::from(format!("bar{i}").as_str()), &a)?;
         }
         Ok(())
     }
@@ -309,5 +329,17 @@ impl Lens {
         a.InsertKeyFrame(1.0, k)?;
         a.SetDuration(span(time.max(Duration::from_millis(1))))?;
         self.props.StartAnimation(h!("k"), &a)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wave_level;
+
+    #[test]
+    fn quiet_music_is_amplified_but_silence_stays_flat() {
+        assert!(wave_level(&[0.1; 5], 8, 16) > 0.3);
+        assert_eq!(wave_level(&[0.0; 5], 8, 16), 0.0);
+        assert!(wave_level(&[1.0; 5], 8, 16) <= 1.0);
     }
 }

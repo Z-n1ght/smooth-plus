@@ -32,7 +32,6 @@ pub(super) fn rows(l: &mut List) {
         Island::Media => {
             l.toggle(tr("Album cover"), "", w.cover, |c| c.bar.widgets.cover ^= true);
             l.toggle(tr("Playback progress"), "", w.progress, |c| c.bar.widgets.progress ^= true);
-            l.toggle(tr("Play and pause"), "", w.transport, |c| c.bar.widgets.transport ^= true);
             l.toggle(tr("Remaining time"), "", w.remaining, |c| c.bar.widgets.remaining ^= true);
             l.toggle(tr("Keep paused music"), "", w.keep_paused, |c| c.bar.widgets.keep_paused ^= true);
         }

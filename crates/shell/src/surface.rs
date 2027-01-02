@@ -237,7 +237,7 @@ pub struct Page {
     ring: Option<Frame>,
     focus: Option<Frame>,
     caret: Option<Caret>,
-    wave: Option<(Rect, Color, Wave)>,
+    wave: Option<(Rect, Color, Color, f32, Wave)>,
     marquee: Option<(Rect, String, Marquee)>,
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
@@ -383,26 +383,31 @@ impl Page {
         match self.out.wave {
             Some((r, c)) => {
                 let r = px(r, k);
+                let progress = self.out.wave_progress.unwrap_or(1.0).clamp(0.0, 1.0);
                 match &mut self.wave {
-                    Some((at, col, w)) if *at == r => {
-                        if *col != c {
-                            *col = c;
-                            w.color(cx.gfx, c)?;
+                    Some((at, played, upcoming, old_progress, w)) if *at == r => {
+                        let next = crate::views::bar::music_upcoming_color(*pal);
+                        if *played != c || *upcoming != next || *old_progress != progress {
+                            *played = c;
+                            *upcoming = next;
+                            *old_progress = progress;
+                            w.color(cx.gfx, c, next, progress)?;
                         }
                     }
                     _ => {
                         if let Some(w) = self.wave.take() {
-                            self.drop_part(&w.2.visual);
+                            self.drop_part(&w.4.visual);
                         }
-                        let w = Wave::new(cx.gfx, r, c)?;
+                        let upcoming = crate::views::bar::music_upcoming_color(*pal);
+                        let w = Wave::new(cx.gfx, r, c, upcoming, progress)?;
                         kids.InsertAtTop(&w.visual)?;
-                        self.wave = Some((r, c, w));
+                        self.wave = Some((r, c, upcoming, progress, w));
                     }
                 }
             }
             None => {
                 if let Some(w) = self.wave.take() {
-                    self.drop_part(&w.2.visual);
+                    self.drop_part(&w.4.visual);
                 }
             }
         }
@@ -662,7 +667,7 @@ impl Page {
 
     pub fn levels(&self, v: &[f32; 5], time: Duration) {
         if let Some(w) = &self.wave {
-            let _ = w.2.set(v, time);
+            let _ = w.4.set(v, time);
         }
     }
     pub fn has_wave(&self) -> bool {

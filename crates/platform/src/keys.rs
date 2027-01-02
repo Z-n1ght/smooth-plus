@@ -4,8 +4,10 @@ use crate::Post;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use windows::Win32::Foundation::*;
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -35,6 +37,8 @@ pub enum Key {
     VolumeUp,
     VolumeDown,
     Mute,
+    /// Ctrl+Space while a music track is available and no text field has focus.
+    MediaToggle,
     /// Caps Lock, or Num Lock with `true`, was pressed and is on from now, or off.
     Lock(bool, bool),
 }
@@ -45,6 +49,8 @@ pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
 /// Whether anybody wants to know of `Key::Lock`.
 pub static LOCKS: AtomicBool = AtomicBool::new(false);
+/// Whether Ctrl+Space is available for media playback.
+pub static MEDIA_CTRL_SPACE: AtomicBool = AtomicBool::new(false);
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
@@ -57,7 +63,7 @@ pub fn since_snip() -> Option<u64> {
     (t != 0).then(|| unsafe { GetTickCount64() }.saturating_sub(t) / 1000)
 }
 
-/// What to do with one key event. No system calls, so it can be tested.
+/// What to do with one key event.
 #[derive(Debug)]
 struct Machine {
     win: bool,
@@ -73,10 +79,12 @@ struct Machine {
     down: [bool; 256],
     /// Keys whose press never got to Windows.
     eaten: [bool; 256],
+    /// Ctrl+Space was intercepted; keep repeats and release from reaching the app.
+    media_ctrl_space_fired: bool,
 }
 impl Default for Machine {
     fn default() -> Self {
-        Self { win: false, used: false, kept: false, alt: false, shift: false, alt_kept: false, with: false, down: [false; 256], eaten: [false; 256] }
+        Self { win: false, used: false, kept: false, alt: false, shift: false, alt_kept: false, with: false, down: [false; 256], eaten: [false; 256], media_ctrl_space_fired: false }
     }
 }
 #[derive(Debug, PartialEq, Default)]
@@ -92,6 +100,7 @@ struct On {
     volume: bool,
     clips: bool,
     switching: bool,
+    media_ctrl_space: bool,
 }
 
 /// The modifiers as Windows sees them.
@@ -141,6 +150,19 @@ impl Machine {
     fn decide(&mut self, vk: u16, down: bool, was: bool, on: &On) -> Verdict {
         let v = VIRTUAL_KEY(vk);
         let mut out = Verdict::default();
+        if v == VK_SPACE {
+            if !down {
+                if self.media_ctrl_space_fired {
+                    self.media_ctrl_space_fired = false;
+                    return Verdict { swallow: true, ..Default::default() };
+                }
+            } else if self.media_ctrl_space_fired {
+                return Verdict { swallow: true, ..Default::default() };
+            } else if on.media_ctrl_space && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize] || self.down[VK_CONTROL.0 as usize]) {
+                self.media_ctrl_space_fired = true;
+                return Verdict { swallow: true, key: (!was).then_some(Key::MediaToggle), ..Default::default() };
+            }
+        }
         match v {
             VK_LWIN | VK_RWIN => {
                 if down {
@@ -191,27 +213,27 @@ impl Machine {
                 _ => None,
             };
             if let Some(k) = k {
-                return Verdict { swallow: true, mask: false, key: (down && !(was && k == Key::Mute)).then_some(k) };
+                return Verdict { swallow: true, mask: false, key: (down && !(was && k == Key::Mute)).then_some(k), ..Default::default() };
             }
         }
         if v == VK_TAB && self.alt && !self.win && on.alt_tab {
             self.alt_kept = true;
-            return Verdict { swallow: true, mask: false, key: down.then_some(Key::Switch(self.shift, was)) };
+            return Verdict { swallow: true, mask: false, key: down.then_some(Key::Switch(self.shift, was)), ..Default::default() };
         }
         // Ctrl+Esc is the standard Windows fallback for Start; Ctrl+Shift+Esc stays Task Manager.
         if on.win && v == VK_ESCAPE && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
-            return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Win) };
+            return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Win), ..Default::default() };
         }
         if on.switching && self.alt {
             self.alt_kept = true;
-            return Verdict { swallow: true, mask: false, key: down.then_some(Key::SwitchKey(vk)) };
+            return Verdict { swallow: true, mask: false, key: down.then_some(Key::SwitchKey(vk)), ..Default::default() };
         }
         if self.win {
             let ctrl = self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize];
             // Ctrl+Win+V: the volume of each app, and where the sound goes.
             if !self.alt && ctrl && !self.shift && vk == 0x56 && on.win {
                 self.kept = true;
-                return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Sound) };
+                return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Sound), ..Default::default() };
             }
             if !self.alt && !ctrl {
                 let k = match vk {
@@ -228,7 +250,7 @@ impl Machine {
                 };
                 if let Some(k) = k {
                     self.kept = true;
-                    return Verdict { swallow: true, mask: false, key: (down && !was).then_some(k) };
+                    return Verdict { swallow: true, mask: false, key: (down && !was).then_some(k), ..Default::default() };
                 }
             }
             if down {
@@ -239,8 +261,67 @@ impl Machine {
     }
 }
 
+/// A visible caret or focused edit means Ctrl+Space belongs to text input, not playback.
+fn text_has_focus() -> bool {
+    unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground.is_invalid() {
+            return false;
+        }
+        let thread = GetWindowThreadProcessId(foreground, None);
+        if thread == 0 {
+            return false;
+        }
+        let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        if GetGUIThreadInfo(thread, &mut info).is_ok() && !info.hwndCaret.is_invalid() {
+            return true;
+        }
+    }
+    focused_edit()
+}
+
+/// Some apps expose a combo box or a text caret rather than a plain UIA Edit control.
+fn is_text_input(kind: UIA_CONTROLTYPE_ID, active_caret: bool) -> bool {
+    active_caret || kind == UIA_EditControlTypeId || kind == UIA_ComboBoxControlTypeId
+}
+
+fn focused_text_element(element: &IUIAutomationElement) -> bool {
+    let kind = unsafe { element.CurrentControlType() }.ok();
+    let Ok(pattern) = (unsafe { element.GetCurrentPatternAs::<IUIAutomationTextPattern2>(UIA_TextPattern2Id) }) else {
+        return kind.is_some_and(|kind| is_text_input(kind, false));
+    };
+    let mut active = windows::core::BOOL(0);
+    let active_caret = unsafe { pattern.GetCaretRange(&mut active).is_ok() && active.as_bool() };
+    kind.is_some_and(|kind| is_text_input(kind, active_caret)) || active_caret
+}
+
+fn focused_edit() -> bool {
+    AUTOMATION.with_borrow_mut(|automation| {
+        if automation.is_none() {
+            *automation = unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).ok() };
+        }
+        let Some(automation) = automation.as_ref() else { return false };
+        let Ok(mut element) = (unsafe { automation.GetFocusedElement() }) else { return false };
+        if focused_text_element(&element) {
+            return true;
+        }
+        // Rich editors and browser inputs can focus an inner node while their parent owns the
+        // editable text pattern. Check a few control ancestors without walking the whole page.
+        let Ok(walker) = (unsafe { automation.ControlViewWalker() }) else { return false };
+        for _ in 0..4 {
+            let Ok(parent) = (unsafe { walker.GetParentElement(&element) }) else { break };
+            element = parent;
+            if focused_text_element(&element) {
+                return true;
+            }
+        }
+        false
+    })
+}
+
 thread_local! {
     static STATE: RefCell<(Machine, Option<Post<Key>>)> = RefCell::new((Machine::default(), None));
+    static AUTOMATION: RefCell<Option<IUIAutomation>> = RefCell::new(None);
 }
 
 const OURS: usize = 0x534d_4f4f;
@@ -317,7 +398,15 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
             if k.dwExtraInfo != OURS {
                 let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-                let on = On { win: WIN.load(Relaxed), alt_tab: ALT_TAB.load(Relaxed), volume: VOLUME.load(Relaxed), clips: CLIPS.load(Relaxed), switching: SWITCHING.load(Relaxed) };
+                let space = k.vkCode as u16 == VK_SPACE.0;
+                let on = On {
+                    win: WIN.load(Relaxed),
+                    alt_tab: ALT_TAB.load(Relaxed),
+                    volume: VOLUME.load(Relaxed),
+                    clips: CLIPS.load(Relaxed),
+                    switching: SWITCHING.load(Relaxed),
+                    media_ctrl_space: MEDIA_CTRL_SPACE.load(Relaxed) && (!space || !text_has_focus()),
+                };
                 let v = STATE.with_borrow_mut(|(m, post)| {
                     let held = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
                     let v = VIRTUAL_KEY(k.vkCode as u16);
@@ -418,7 +507,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win: true, alt_tab: true, volume: true, clips: true, switching: false };
+    const ALL: On = On { win: true, alt_tab: true, volume: true, clips: true, switching: false, media_ctrl_space: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on)).collect()
     }
@@ -429,7 +518,7 @@ mod tests {
     #[test]
     fn win_alone_opens_start_and_hides_it_from_windows() {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (LWIN, true), (LWIN, false)]);
-        assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
+        assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::Win), ..Default::default() });
         assert!(v.iter().all(|v| !v.swallow));
     }
     #[test]
@@ -454,21 +543,46 @@ mod tests {
         assert!(run(&mut Machine::default(), &ALL, &sequence).iter().all(|v| *v == Verdict::default()));
     }
     #[test]
+    fn ctrl_space_toggles_media_and_regular_space_passes_through() {
+        let on = On { media_ctrl_space: true, ..ALL };
+        let ordinary = [(VK_SPACE.0, true), (VK_SPACE.0, true), (VK_SPACE.0, false)];
+        assert!(run(&mut Machine::default(), &on, &ordinary).iter().all(|v| *v == Verdict::default()), "ordinary Space must pass through");
+
+        let chord = [(VK_LCONTROL.0, true), (VK_SPACE.0, true), (VK_SPACE.0, true), (VK_SPACE.0, false), (VK_LCONTROL.0, false)];
+        let v = run(&mut Machine::default(), &on, &chord);
+        assert_eq!(v[1], Verdict { swallow: true, key: Some(Key::MediaToggle), ..Default::default() });
+        assert_eq!(v[2], Verdict { swallow: true, ..Default::default() }, "key repeat must not toggle again or reach the app");
+        assert_eq!(v[3], Verdict { swallow: true, ..Default::default() });
+
+        let without_track = On { media_ctrl_space: false, ..on };
+        assert!(run(&mut Machine::default(), &without_track, &chord).iter().all(|v| *v == Verdict::default()), "Ctrl+Space stays with the app when no track is available");
+        let with_win = [(LWIN, true), (VK_LCONTROL.0, true), (VK_SPACE.0, true), (VK_SPACE.0, false), (VK_LCONTROL.0, false), (LWIN, false)];
+        assert!(run(&mut Machine::default(), &on, &with_win).iter().all(|v| *v == Verdict::default()), "Win+Ctrl+Space belongs to Windows");
+    }
+    #[test]
+    fn all_accessible_text_inputs_keep_space_for_typing() {
+        assert!(is_text_input(UIA_EditControlTypeId, false));
+        assert!(is_text_input(UIA_ComboBoxControlTypeId, false));
+        assert!(is_text_input(UIA_DocumentControlTypeId, true), "an active caret catches contenteditable editors");
+        assert!(!is_text_input(UIA_DocumentControlTypeId, false));
+        assert!(!is_text_input(UIA_ButtonControlTypeId, false));
+    }
+    #[test]
     fn win_x_opens_the_system_tools_once() {
         let keys = [(LWIN, true), (0x58, true), (0x58, true), (0x58, false), (LWIN, false)];
         let v = run(&mut Machine::default(), &ALL, &keys);
         assert_eq!(v[1].key, Some(Key::System));
         assert!(v[1..4].iter().all(|v| v.swallow));
         assert!(v[2..].iter().all(|v| v.key.is_none()));
-        assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None });
+        assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None, ..Default::default() });
     }
 
     #[test]
     fn numbered_apps() {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (0x33, true), (0x33, true), (0x33, false), (LWIN, false)]);
-        assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::App(2, false)) });
+        assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::App(2, false)), ..Default::default() });
         assert_eq!(v[2], Verdict { swallow: true, ..Default::default() }, "holding the key does not repeat");
-        assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None }, "start must not open afterwards");
+        assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None, ..Default::default() }, "start must not open afterwards");
     }
     #[test]
     fn what_was_copied() {
@@ -477,9 +591,9 @@ mod tests {
         // With and without the Windows key itself; neither opens the Start menu of Windows afterwards.
         for on in [ALL, On { win: false, ..ALL }] {
             let v = run(&mut Machine::default(), &on, &press);
-            assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::Clips) });
+            assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::Clips), ..Default::default() });
             assert_eq!((v[2].key, v[2].swallow, v[3].swallow), (None, true, true));
-            assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None });
+            assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None, ..Default::default() });
         }
         // Otherwise the list of Windows opens, and Win+Shift+V is somebody else's.
         for (on, keys) in [(On { clips: false, ..ALL }, &press[..]), (ALL, &[(LWIN, true), (VK_LSHIFT.0, true), (V, true), (V, false)])] {
@@ -499,13 +613,13 @@ mod tests {
         let v = run(&mut m, &on, &[(TAB, true), (TAB, false), (0x31, true), (ALT, false)]);
         assert_eq!(v[0].key, Some(Key::Switch(false, true)));
         assert_eq!(v[2].key, Some(Key::SwitchKey(0x31)));
-        assert_eq!(v[3], Verdict { swallow: false, mask: true, key: Some(Key::SwitchDone) });
+        assert_eq!(v[3], Verdict { swallow: false, mask: true, key: Some(Key::SwitchDone), ..Default::default() });
         let mut m = Machine::default();
         let _ = run(&mut m, &ALL, &[(ALT, true), (TAB, true)]);
         let on = On { switching: true, ..ALL };
         let v = run(&mut m, &on, &[(TAB, false), (0x31, true), (ALT, false)]);
-        assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::SwitchKey(0x31)) });
-        assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::SwitchDone) });
+        assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::SwitchKey(0x31)), ..Default::default() });
+        assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::SwitchDone), ..Default::default() });
     }
     #[test]
     fn releases_follow_their_presses() {
@@ -534,7 +648,7 @@ mod tests {
     }
     #[test]
     fn everything_off_changes_nothing() {
-        let off = On { win: false, alt_tab: false, volume: false, clips: false, switching: false };
+        let off = On { win: false, alt_tab: false, volume: false, clips: false, switching: false, media_ctrl_space: false };
         let v = run(&mut Machine::default(), &off, &[(LWIN, true), (0x31, true), (0x56, true), (LWIN, false), (ALT, true), (TAB, true), (ALT, false), (VK_VOLUME_UP.0, true)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
     }

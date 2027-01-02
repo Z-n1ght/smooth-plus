@@ -1181,6 +1181,15 @@ mod tests {
         assert!(!st.home_activity_inline());
     }
     #[test]
+    fn volume_feedback_uses_the_existing_volume_pill() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
+        st.cfg.bar.home_tile.mode = HomeMode::Activity;
+        st.cfg.bar.home_tile.transient = Popups::DynamicHome;
+        st.volume_until = Some(Instant::now() + Duration::from_secs(5));
+        assert_eq!(st.pill(), Pill::Volume);
+        assert_eq!(st.home_activity_pill(), Pill::Volume);
+    }
+    #[test]
     fn dynamic_home_short_alerts_are_inline_only_when_selected() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
         st.cfg.bar.home_tile.mode = HomeMode::Activity;

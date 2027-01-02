@@ -416,12 +416,45 @@ pub fn media_content_width(st: &State, sh: &Shared, ctx: Ctx) -> f32 {
     f.x.ceil()
 }
 
+fn fit_media_text(sh: &Shared, text: &str, width: f32, size: f32, weight: u16) -> String {
+    if sh.measure(text, size, weight, None).0 <= width {
+        return text.to_owned();
+    }
+    let ellipsis = "…";
+    if sh.measure(ellipsis, size, weight, None).0 > width {
+        return String::new();
+    }
+    let mut fitted = String::new();
+    for ch in text.chars() {
+        let next = format!("{fitted}{ch}{ellipsis}");
+        if sh.measure(&next, size, weight, None).0 > width {
+            break;
+        }
+        fitted.push(ch);
+    }
+    format!("{fitted}{ellipsis}")
+}
+
+fn media_label(sh: &Shared, title: &str, artist: &str, width: f32) -> String {
+    let (size, weight) = (12.0, 600);
+    let artist = artist.trim();
+    if artist.is_empty() {
+        return fit_media_text(sh, title, width, size, weight);
+    }
+    let artist = fit_media_text(sh, artist, width * 0.38, size, weight);
+    let suffix = format!(" · {artist}");
+    let title_width = (width - sh.measure(&suffix, size, weight, None).0).max(0.0);
+    format!("{}{suffix}", fit_media_text(sh, title, title_width, size, weight))
+}
+
 fn player(f: &mut Flow, st: &State) {
     let w = &st.cfg.bar.widgets;
     let Some(t) = &st.track else {
         return;
     };
     let c = f.c;
+    let title = if t.title.is_empty() { st.app_name(&t.app) } else { t.title.clone() };
+    let label = media_label(f.sh, &title, &t.artist, 128.0);
     if w.cover {
         f.add(27.0, |ui, r| {
             let r = r.center(26.0, 26.0);
@@ -430,28 +463,53 @@ fn player(f: &mut Flow, st: &State) {
             } else {
                 ui.picture(&IconRef::App(t.app.clone()), r);
             }
+            if !t.playing {
+                ui.p.fill(r, 7.0, Color::BLACK.alpha(0.55));
+                ui.p.icon(g::PLAY, r, 14.0, Color::WHITE);
+            }
+            let action = if t.playing { tr("Pause") } else { tr("Play") };
+            let spot = ui.spot(r, &action, 7.0, Act::Media(smooth_platform::media::Cmd::Toggle));
+            spot.drag = Some(MEDIA_DRAG.into());
+            spot.tip = Some(action.into());
         });
         f.gap(7.0);
     }
     f.add(128.0, |ui, r| {
-        let progress = w.progress && t.duration > 0.0;
-        ui.text(&t.title, r.offset(0.0, if progress { -3.0 } else { 0.0 }), 12.0, 600, c.text);
-        if progress {
-            let y = r.cy() + 9.0;
-            ui.p.fill(rect(r.x, y, r.w, 2.5), 1.25, c.track);
-            ui.p.fill(rect(r.x, y, r.w * (t.now() / t.duration) as f32, 2.5), 1.25, c.accent);
+        let wave = w.progress.then(|| {
+            let h = (r.h - 30.0).max(8.0);
+            rect(r.x + 2.0, r.cy() + 12.0 - h, r.w - 4.0, h)
+        });
+        if let Some(wave) = wave {
+            let played = music_color(st);
+            let upcoming = music_upcoming_color(c);
+            let progress = if t.duration > 0.0 { (t.now() / t.duration).clamp(0.0, 1.0) as f32 } else { 0.0 };
+            ui.out.wave = Some((wave, played));
+            ui.out.wave_progress = Some(progress);
+            ui.p.fill(rect(wave.x, wave.bottom() - 1.0, wave.w, 1.0), 0.0, upcoming);
+            ui.p.fill(rect(wave.x, wave.bottom() - 1.0, wave.w * progress, 1.0), 0.0, played);
         }
+        ui.center(&label, rect(r.x, r.cy() - 16.0, r.w, 16.0), 12.0, 600, c.text);
     });
     if w.remaining && t.duration > 0.0 {
         f.gap(6.0);
         f.sized(&countdown((t.duration - t.now()).ceil() as i64), "88:88", 12.0, 500, c.dim);
     }
-    if w.transport {
-        f.gap(4.0);
-        f.add(28.0, |ui, r| {
-            let (icon, label) = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
-            ui.icon_button(r.center(28.0, 28.0), icon, label, Act::Media(smooth_platform::media::Cmd::Toggle));
-        });
+}
+
+/// Give both the standalone player and the player docked beside search one consistent hit area.
+fn music(f: &mut Flow, st: &State) {
+    let start = f.x;
+    let before = f.ui.as_ref().map_or(0, |ui| ui.out.spots.len());
+    player(f, st);
+    let (end, h) = (f.x, f.h);
+    if let Some(ui) = f.ui.as_mut() {
+        let len = ui.out.spots.len();
+        let action = whole(st, Island::Media).map_or(Act::None, |(_, action)| action);
+        let spot = ui.spot(rect(start, 0.0, end - start, h), tr("Music"), 0.0, action);
+        spot.drag = Some(MEDIA_DRAG.into());
+        spot.tip = Some(tr("Music").into());
+        let spot = ui.out.spots.remove(len);
+        ui.out.spots.insert(before, spot);
     }
 }
 
@@ -598,7 +656,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     match i {
         Island::Memory | Island::Cpu => usage(f, st, i == Island::Cpu),
         Island::Gpu => gpu(f, st),
-        Island::Media => player(f, st),
+        Island::Media => music(f, st),
         Island::Timer => timer_tile(f, st),
         Island::Disk => storage(f, st),
         Island::Network => traffic(f, st),
@@ -719,20 +777,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.detail = tr("Search apps, files and the web").into();
         });
         if st.media_docked(ctx.monitor, ctx.w) {
-            let start = f.x;
-            let before = f.ui.as_ref().map_or(0, |ui| ui.out.spots.len());
             f.gap(4.0);
-            player(f, st);
+            music(f, st);
             f.gap(4.0);
-            let (end, h) = (f.x, f.h);
-            if let Some(ui) = f.ui.as_mut() {
-                let len = ui.out.spots.len();
-                let s = ui.spot(rect(start, 0.0, end - start, h), tr("Music"), 0.0, Act::None);
-                s.drag = Some(MEDIA_DRAG.into());
-                s.tip = Some(tr("Music").into());
-                let spot = ui.out.spots.remove(len);
-                ui.out.spots.insert(before, spot);
-            }
         }
     }
     let tasks = st.tasks_on(ctx.monitor);
@@ -880,6 +927,10 @@ pub fn greeting(st: &State, show_name: bool) -> String {
 /// The colour of the album cover, if that is wanted and there is one.
 pub fn music_color(st: &State) -> Color {
     st.cover.as_ref().and_then(|c| c.2).filter(|_| st.cfg.look.album_colour).unwrap_or(st.pal.accent)
+}
+/// A brighter version of the track colour for the part of the visualizer not yet played.
+pub fn music_upcoming_color(palette: Palette) -> Color {
+    palette.track.mix(palette.text.alpha(0.32), 0.5)
 }
 
 /// Where the picture of a screenshot sits in the pill.
@@ -1329,5 +1380,11 @@ mod tests {
         assert_eq!(super::spaced("482913"), "482 913");
         assert_eq!(super::spaced("1234"), "1234");
         assert_eq!(super::spaced("AB-12-CD"), "AB-12-CD");
+    }
+    #[test]
+    fn music_widget_keeps_its_details_action() {
+        use super::*;
+        let st = State::new(Default::default(), smooth_platform::util::system_look());
+        assert!(matches!(whole(&st, Island::Media).map(|(_, action)| action), Some(Act::Toggle(What::Widget(Island::Media)))));
     }
 }

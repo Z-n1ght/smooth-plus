@@ -1068,6 +1068,7 @@ impl App {
                 }
                 st.track = t;
                 self.dirty |= topic::MEDIA;
+                self.sync_media_shortcut();
                 if changed && !self.covered.is_empty() {
                     self.after(Tick::Look, 80);
                 }
@@ -1984,6 +1985,7 @@ impl App {
             self.focus = None;
             self.shown.menu = Some(Panel { what, monitor, from });
             self.dirty |= topic::VIEW;
+            self.sync_media_shortcut();
             return;
         }
         let previous_settings_scroll = self.shown.panel.as_ref().and_then(|p| {
@@ -2098,6 +2100,7 @@ impl App {
                 }
             }
         }
+        self.sync_media_shortcut();
     }
     /// Give the search box on the bar the keyboard.
     pub fn begin_bar_search(&mut self, monitor: isize) {
@@ -2398,6 +2401,7 @@ impl App {
             wins::activate(self.before);
         }
         self.before = 0;
+        self.sync_media_shortcut();
     }
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;
@@ -2407,6 +2411,7 @@ impl App {
         if self.shown.menu.take().is_some() {
             self.focus = None;
             self.dirty |= topic::VIEW;
+            self.sync_media_shortcut();
         }
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
@@ -2416,6 +2421,7 @@ impl App {
         self.focus = None;
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
+        self.sync_media_shortcut();
         if !self.run.hands_off {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
                 if wins::foreground() != h {

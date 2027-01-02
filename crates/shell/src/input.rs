@@ -660,6 +660,13 @@ impl App {
         self.previews(hit, spot.map(|s| (s.act, s.tip)));
     }
 
+    /// Enable Ctrl+Space while a track is available, except while Smooth itself has
+    /// a text field or another keyboard control focused.
+    pub(crate) fn sync_media_shortcut(&self) {
+        let enabled = self.st.track.is_some() && self.st.field.is_none() && !self.st.bar_search && self.focus.is_none() && !self.run.trial;
+        keys::MEDIA_CTRL_SPACE.store(enabled, Relaxed);
+    }
+
     /// Tooltips, and pictures of an app's windows when pointing at it.
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
         self.hide_tip();
@@ -1362,6 +1369,17 @@ impl App {
             return;
         }
         let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let on_music = matches!(slot, Slot::Bar(Island::Apps | Island::Media))
+            && self.screens[n].surface(slot).is_some_and(|surface| {
+                surface.page.out.spots.iter().any(|spot| spot.drag.as_deref() == Some(crate::views::bar::MEDIA_DRAG) && spot.r.offset(surface.rect.x, surface.rect.y).contains(x, y))
+            });
+        if on_music {
+            let steps = volume_wheel_steps(&mut self.turned, delta, self.st.cfg.tray.volume_step);
+            if steps != 0 {
+                self.volume(steps);
+            }
+            return;
+        }
         let slider = place.and_then(|p| self.screens[n].spot(slot, p)).and_then(|(spot, _)| match &spot.act {
             Act::Slide(slide @ (Slide::Volume | Slide::Brightness(_))) => Some(slide.clone()),
             _ => None,
@@ -1446,6 +1464,9 @@ impl App {
     }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
+        self.adjust_volume(steps);
+    }
+    fn adjust_volume(&mut self, steps: i32) {
         let _ = self.to.audio.send(audio::Cmd::Step(steps));
         self.st.sound.volume = (self.st.sound.volume + steps as f32 / 100.0).clamp(0.0, 1.0);
         if steps > 0 {
@@ -1500,6 +1521,7 @@ impl App {
             }
         }
         self.dirty |= topic::EDIT;
+        self.sync_media_shortcut();
     }
     fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
         if self.composing() {
@@ -1968,6 +1990,11 @@ impl App {
             }
             Key::VolumeUp => self.volume(2),
             Key::VolumeDown => self.volume(-2),
+            Key::MediaToggle => {
+                if self.st.track.is_some() {
+                    self.act(Act::Media(smooth_platform::media::Cmd::Toggle), self.keyboard());
+                }
+            }
             Key::Lock(num, on) => self.say(if num { "Num Lock" } else { "Caps Lock" }, if on { tr("On") } else { tr("Off") }),
             Key::System => {
                 let at = crate::acts::At { monitor: self.screens.first().map_or(0, |s| s.m.id), slot: Slot::Bar(Island::Status), from: Rect::default(), x: 0.0, y: 0.0 };

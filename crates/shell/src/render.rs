@@ -425,7 +425,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
             let view = serde_json::json!({
                 "file": file(""), "at": four(r), "radius": views::radius(&st,ctx.monitor,&what, r.w.min(r.h)), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
-                "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
+                "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c), "progress": out.wave_progress })),
                 "caret": out.caret.map(four),
                 "windows": out.thumbs.iter().map(|(h, r)| serde_json::json!({ "id": h, "at": four(*r) })).collect::<Vec<_>>(),
                 "spots": out.spots.iter().map(|s| serde_json::json!({ "name": s.label, "at": four(s.r) })).collect::<Vec<_>>(),
@@ -492,9 +492,14 @@ fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, expanded: bool
             draw_sprite(p, &st.palette(w, ctx.monitor), &s.draw, s.r);
         }
         if let Some((r, c)) = out.wave {
-            for i in 0..5 {
-                let h = r.h * [0.45, 0.8, 1.0, 0.6, 0.3][i];
-                p.fill(rect(r.x + i as f32 * 5.6, r.cy() - h / 2.0, 3.4, h), 1.7, c);
+            let count = ((r.w / 4.0).round() as usize).clamp(5, 32);
+            let step = r.w / count as f32;
+            let width = (step * 0.62).round().max(2.0);
+            let progress = out.wave_progress.unwrap_or(1.0).clamp(0.0, 1.0);
+            for i in 0..count {
+                let height = width + (r.h - width) * smooth_compose::parts::wave_level(&st.levels, i, count);
+                let color = if (i as f32 + 0.5) / count as f32 <= progress { c } else { crate::views::bar::music_upcoming_color(st.pal) };
+                p.fill(rect(r.x + i as f32 * step, r.bottom() - height, width, height), width / 2.0, color);
             }
         }
         if let Some((r, t, s)) = &out.marquee {
