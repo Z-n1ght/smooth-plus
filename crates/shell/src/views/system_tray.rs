@@ -26,6 +26,14 @@ pub(crate) fn status_from_drag(key: &str) -> Option<StatusItem> {
     StatusItem::from_key(key.strip_prefix(STATUS_DRAG)?)
 }
 
+fn quick_action(item: StatusItem, wifi_available: bool) -> Act {
+    if item == StatusItem::Network && wifi_available {
+        Act::Open(What::Quick(Quick::Wifi))
+    } else {
+        Act::Toggle(What::Quick(Quick::Main))
+    }
+}
+
 /// Whether a system button has something to show on this computer right now.
 pub(super) fn status_avail(st: &State, item: StatusItem) -> bool {
     let cfg = &st.cfg.tray;
@@ -57,11 +65,10 @@ pub(super) fn hidden_status(st: &State) -> Vec<StatusItem> {
 /// A hidden system button shown in the hidden-icons panel, with the same click and drag as on the bar.
 pub(crate) fn status_cell(ui: &mut Ui, item: StatusItem, q: Rect) {
     let st = ui.st;
-    let quick = || Act::Toggle(What::Quick(Quick::Main));
     let (name, detail, act, menu): (&str, String, Act, Menu) = match item {
         StatusItem::Overflow => (tr("Hidden icons"), String::new(), Act::Toggle(What::Overflow), Menu::Bar),
         StatusItem::Weather => (tr("Weather"), st.weather.as_ref().map(|w| degrees(st, w.temp)).unwrap_or_default(), Act::Toggle(What::Weather), Menu::Bar),
-        StatusItem::Privacy => (tr("Privacy indicators"), String::new(), quick(), Menu::Bar),
+        StatusItem::Privacy => (tr("Privacy indicators"), String::new(), quick_action(item, st.net.wifi.is_some()), Menu::Bar),
         StatusItem::Keyboard => (tr("Touch keyboard"), String::new(), Act::TouchKeyboard, Menu::Bar),
         StatusItem::Language => {
             let label = st.keyboards.selected().map(|k| format!("{} \u{00b7} {}", k.language, k.name)).unwrap_or_default();
@@ -70,15 +77,15 @@ pub(crate) fn status_cell(ui: &mut Ui, item: StatusItem, q: Rect) {
         StatusItem::Network => {
             let name = if st.net.name.is_empty() { tr("Not connected").to_owned() } else { st.net.name.clone() };
             let label = if st.net.wireless { "Wi-Fi".to_owned() } else { tr("Network").to_owned() };
-            (if st.net.wireless { "Wi-Fi" } else { tr("Network") }, format!("{label} \u{00b7} {name}"), quick(), Menu::Network)
+            (if st.net.wireless { "Wi-Fi" } else { tr("Network") }, format!("{label} \u{00b7} {name}"), quick_action(item, st.net.wifi.is_some()), Menu::Network)
         }
         StatusItem::Volume => {
             let level = if st.sound.muted { tr("Muted").to_owned() } else { percent(st.sound.volume) };
-            (tr("Volume"), level, quick(), Menu::Volume)
+            (tr("Volume"), level, quick_action(item, st.net.wifi.is_some()), Menu::Volume)
         }
         StatusItem::Battery => {
             let label = st.battery.as_ref().map(|b| format!("{}%", b.percent)).unwrap_or_default();
-            (tr("Battery"), label, quick(), Menu::Battery)
+            (tr("Battery"), label, quick_action(item, st.net.wifi.is_some()), Menu::Battery)
         }
         StatusItem::Clock => (tr("Calendar and time"), String::new(), Act::Toggle(clock_panel(item)), Menu::Clock),
         StatusItem::Bell => {
@@ -257,7 +264,6 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
     let compact = ctx.w < 900.0;
     let small = ctx.w < 660.0;
     let cell = if compact { 25.0 } else { 30.0 };
-    let quick = || Act::Toggle(What::Quick(Quick::Main));
     f.gap(6.0);
     let battery = st.battery.as_ref().filter(|_| cfg.battery);
     let arrow = super::tray::arrow(st, ctx);
@@ -334,7 +340,7 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
             f.add(cell, |ui, r| {
                 let name = if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name };
                 let label = if st.net.wireless { "Wi-Fi" } else { tr("Network") };
-                let (s, r) = button(ui, r, label, name, quick(), Menu::Network);
+                let (s, r) = button(ui, r, label, name, quick_action(item, st.net.wifi.is_some()), Menu::Network);
                 s.drag = Some(status_drag(StatusItem::Network));
                 glyph(ui, r, net_glyph(st), 16.0, if st.net.online { ui.c.text } else { ui.c.dim });
             });
@@ -344,7 +350,7 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
                 let level = if st.sound.muted { tr("Muted").to_owned() } else { percent(st.sound.volume) };
                 let device = st.sound.devices.iter().find(|d| d.id == st.sound.device);
                 let detail = device.map_or_else(|| level.clone(), |d| format!("{} · {level}", d.name));
-                let (s, r) = button(ui, r, tr("Volume"), &detail, quick(), Menu::Volume);
+                let (s, r) = button(ui, r, tr("Volume"), &detail, quick_action(item, st.net.wifi.is_some()), Menu::Volume);
                 s.drag = Some(status_drag(StatusItem::Volume));
                 glyph(ui, r, volume_glyph(st), 16.0, if st.sound.muted { ui.c.dim } else { ui.c.text });
             });
@@ -359,7 +365,7 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
                 if let Some(m) = b.minutes.filter(|_| !b.plugged) {
                     info += &format!(" · {} {}", span(m as i64 * 60), tr("left"));
                 }
-                let (s, r) = button(ui, r, tr("Battery"), &info, quick(), Menu::Battery);
+                let (s, r) = button(ui, r, tr("Battery"), &info, quick_action(item, st.net.wifi.is_some()), Menu::Battery);
                 s.drag = Some(status_drag(StatusItem::Battery));
                 let mut a = r;
                 let icon_rect = if vertical { r } else { a.cut_left(cell) };
@@ -372,7 +378,7 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
         }
         if item == StatusItem::Volume && !cfg.volume && !cfg.network && battery.is_none() {
             f.add(cell, |ui, r| {
-                let (_, r) = button(ui, r, tr("Quick settings"), "", quick(), Menu::Bar);
+                let (_, r) = button(ui, r, tr("Quick settings"), "", Act::Toggle(What::Quick(Quick::Main)), Menu::Bar);
                 glyph(ui, r, g::SETTINGS, 15.0, ui.c.text);
             });
         }
@@ -445,6 +451,13 @@ fn tray_time_keeps_seconds_before_the_day_period() {
 fn clock_and_bell_open_separate_panels() {
     assert_eq!(clock_panel(StatusItem::Clock), What::Calendar);
     assert_eq!(clock_panel(StatusItem::Bell), What::Notifications);
+}
+
+#[test]
+fn network_dock_button_opens_wifi_directly_when_available() {
+    assert!(matches!(quick_action(StatusItem::Network, true), Act::Open(What::Quick(Quick::Wifi))));
+    assert!(matches!(quick_action(StatusItem::Network, false), Act::Toggle(What::Quick(Quick::Main))));
+    assert!(matches!(quick_action(StatusItem::Volume, true), Act::Toggle(What::Quick(Quick::Main))));
 }
 
 const ROW: f32 = 52.0;

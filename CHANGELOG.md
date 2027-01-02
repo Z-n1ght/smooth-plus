@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.129 - Smooth Plus by Zn1ght
+
+### English
+
+- Open the Wi-Fi networks page directly when clicking the dock's Network icon; preserve the main Quick Settings toggle for other dock controls.
+
+### Vietnamese
+
+- Bấm icon Mạng trên dock sẽ mở thẳng danh sách Wi‑Fi; các điều khiển dock khác vẫn mở Cài đặt nhanh như trước.
+
 ## 1.0.128 - Smooth Plus by Zn1ght
 
 ### English

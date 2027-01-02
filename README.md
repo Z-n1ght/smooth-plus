@@ -11,12 +11,16 @@
 Smooth Plus takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **Current release: 1.0.128** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
+> **Current release: 1.0.129** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
 > It runs natively and is careful with your taskbar. `smooth.exe --try` starts it beside the normal taskbar and changes nothing.
 
 ## Smooth Plus by Zn1ght (English first)
 
 Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](https://github.com/fursonek/smooth). It keeps the original project’s native Windows shell approach and extends it with additional Taskbar layout, Home, appearance, widget, tray, browser-profile, folder, preset, context-rule and MSI installation controls.
+
+### What's new in 1.0.129
+
+- Clicking the dock's Network icon now opens Wi-Fi networks directly, skipping the Quick Settings overview.
 
 ### What's new in 1.0.128
 
@@ -64,6 +68,10 @@ Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](ht
 ### Tiếng Việt
 
 Smooth Plus by **Zn1ght** là bản mod cộng đồng dựa trên [Smooth của fursonek](https://github.com/fursonek/smooth). Dự án giữ hướng tiếp cận native Windows của bản gốc và mở rộng các tùy chọn Taskbar, Home, giao diện, widget, system tray, profile trình duyệt, folder icon, preset, context rule và cài đặt MSI.
+
+#### Điểm mới trong 1.0.129
+
+- Bấm icon Mạng trên dock giờ mở thẳng danh sách Wi‑Fi, bỏ qua trang tổng quan Cài đặt nhanh.
 
 #### Điểm mới trong 1.0.128
 
