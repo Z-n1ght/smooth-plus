@@ -11,12 +11,19 @@
 Smooth Plus takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **Current release: 1.0.125** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
+> **Current release: 1.0.126** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
 > It runs natively and is careful with your taskbar. `smooth.exe --try` starts it beside the normal taskbar and changes nothing.
 
 ## Smooth Plus by Zn1ght (English first)
 
 Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](https://github.com/fursonek/smooth). It keeps the original project’s native Windows shell approach and extends it with additional Taskbar layout, Home, appearance, widget, tray, browser-profile, folder, preset, context-rule and MSI installation controls.
+
+### What's new in 1.0.126
+
+- The dock shows a count for unread Zalo notifications; the red badge has white text, no dark outline and stays within the app icon.
+- The music waveform keeps the track colour for the played portion and uses white for the part not yet played.
+- Fresh installs now start with portable dock and tray preferences, without personal pins, accounts, paths or device lists.
+- Home hover now responds correctly at the extended Show desktop corner.
 
 ### What's new in 1.0.125
 
@@ -29,7 +36,7 @@ Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](ht
 
 **Features in this fork:**
 - **Music:** album art and a live waveform dock beside Home; click the cover to play or pause, click the widget body for details, use <kbd>Ctrl</kbd>+<kbd>Space</kbd> to toggle playback, and scroll over the widget to change volume.
-- **Dock:** the status box and hidden-icons button are merged into one dock, with Home and Task Manager buttons; every icon can be dragged between the dock and the hidden-icons panel. New defaults: divided dark dock, hidden Home tile, hidden optional widgets and auto-hide.
+- **Dock:** the status box and hidden-icons button are merged into one dock, with Home and Task Manager buttons; every icon can be dragged between the dock and the hidden-icons panel. New defaults: divided dark dock, Home activity, hidden optional widgets and the network button hidden.
 - **Auto-hide:** the dock rises when the pointer touches the bottom edge over a maximised window or a movie, gives the edge to full-screen games, and retracts as soon as the pointer moves into another window near the edge — so it no longer sits over text boxes such as Zalo’s message box.
 - **Search on the dock:** a search box right of Start; type directly into it, toggle it on or off in *Settings → Taskbar*. Typing with the Windows Vietnamese Telex IME works inline with live app suggestions; results are centred over the dock.
 - **Start menu:** opens starting from the left edge of the dock instead of spilling to the left; All apps keeps the 3 most recently installed and 3 most recently opened apps at the top.
@@ -49,6 +56,13 @@ Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](ht
 
 Smooth Plus by **Zn1ght** là bản mod cộng đồng dựa trên [Smooth của fursonek](https://github.com/fursonek/smooth). Dự án giữ hướng tiếp cận native Windows của bản gốc và mở rộng các tùy chọn Taskbar, Home, giao diện, widget, system tray, profile trình duyệt, folder icon, preset, context rule và cài đặt MSI.
 
+#### Điểm mới trong 1.0.126
+
+- Dock hiện số thông báo Zalo chưa đọc; badge đỏ có chữ trắng, không viền tối và nằm gọn trong icon ứng dụng.
+- Waveform nhạc giữ màu bài hát cho phần đã phát và dùng màu trắng cho phần chưa phát tới.
+- Cài đặt mới dùng các tùy chỉnh dock và khay hệ thống an toàn, không lấy icon ghim, tài khoản, đường dẫn hay danh sách thiết bị cá nhân.
+- Nút Home nhận rê chuột đúng ở vùng mở rộng của góc Hiện màn hình nền.
+
 #### Điểm mới trong 1.0.125
 
 - Cài đặt → Phím tắt giờ liệt kê <kbd>Ctrl</kbd>+<kbd>Space</kbd> để phát/tạm dừng nhạc; phím hoạt động khi có bài và không có ô nhập liệu đang focus.
@@ -60,7 +74,7 @@ Smooth Plus by **Zn1ght** là bản mod cộng đồng dựa trên [Smooth của
 
 **Các tính năng của bản mod:**
 - **Âm nhạc:** ảnh bìa và waveform trực tiếp nằm cạnh Home; bấm ảnh bìa để phát/tạm dừng, bấm phần widget còn lại để xem chi tiết, dùng <kbd>Ctrl</kbd>+<kbd>Space</kbd> để bật/tắt nhạc và cuộn trên widget để chỉnh âm lượng.
-- **Dock:** gộp hộp trạng thái và nút icon ẩn thành một dock, thêm nút Home và Task Manager; mọi icon kéo thả được giữa dock và bảng icon ẩn. Mặc định mới: dock chia ô nền tối, ẩn ô Home, ẩn bớt widget và tự ẩn.
+- **Dock:** gộp hộp trạng thái và nút icon ẩn thành một dock, thêm nút Home và Task Manager; mọi icon kéo thả được giữa dock và bảng icon ẩn. Mặc định mới: dock chia ô nền tối, Home hiển thị hoạt động, ẩn bớt widget và ẩn nút network.
 - **Tự ẩn thông minh:** dock trồi lên khi con trỏ chạm mép dưới lúc xem phim hoặc cửa sổ maximize, nhường mép cho game full-screen, và tự thu lại ngay khi con trỏ rời dock vào cửa sổ khác ở gần mép dưới — không còn nằm che ô soạn tin nhắn Zalo hay các ô nhập liệu.
 - **Tìm kiếm trên dock:** ô tìm kiếm ngay bên phải Start, gõ trực tiếp vào đó và bật/tắt trong *Cài đặt → Taskbar*. Gõ tiếng Việt bằng bộ gõ Telex (IME) hiện chữ đang ghép và gợi ý app ngay; kết quả căn giữa trên dock.
 - **Menu Start:** bắt đầu từ mép trái của dock thay vì lệch sang trái; All apps giữ 3 app mới cài và 3 app mới mở ở đầu danh sách.

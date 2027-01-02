@@ -1,5 +1,21 @@
 # Changes
 
+## 1.0.126 - Smooth Plus by Zn1ght
+
+### English
+
+- Show unread Zalo notifications in the dock badge with clear white text; keep the badge inside the icon and retain a small alert dot when no count is available.
+- Keep the played music waveform in the track colour and show the not-yet-played part in white.
+- Use safe, portable dock and tray preferences as fresh-install defaults without copying personal pins, accounts, paths or devices.
+- Improve Home-button hover handling at the extended Show desktop corner.
+
+### Vietnamese
+
+- Hiện số thông báo Zalo chưa đọc trên badge dock với chữ trắng rõ ràng; giữ badge gọn trong icon và dùng chấm cảnh báo khi không có số đếm.
+- Phần waveform nhạc đã phát giữ màu của bài hát; phần chưa phát tới chuyển sang màu trắng.
+- Dùng các tùy chỉnh dock và khay hệ thống an toàn làm mặc định khi cài mới, không sao chép icon ghim, tài khoản, đường dẫn hay thiết bị cá nhân.
+- Cải thiện thao tác rê chuột lên nút Home tại vùng mở rộng của góc Hiện màn hình nền.
+
 ## 1.0.125 - Smooth Plus by Zn1ght
 
 ### English
