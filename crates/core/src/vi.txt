@@ -1244,5 +1244,7 @@ Update & about = Cập nhật & giới thiệu
 Quick panel = Bảng nhanh
 Home button = Nút Home
 Show Home button = Hiện nút Home
+Dynamic Home button = Nút Home động
+Show volume, music and activity beside the Home icon = Hiện âm lượng, nhạc và hoạt động bên cạnh biểu tượng Home
 Hide Home button = Ẩn nút Home
 Hover opens Home, click shows the desktop = Rê chuột để mở Home, bấm để hiện màn hình nền

@@ -115,6 +115,7 @@ fn results(query: &str) -> Vec<Hit> {
         (AppsWidgets, 0, "Show names while pointing", "hiện tên khi trỏ chuột show names labels"),
         (AppsWidgets, 1, "Sample interval", "chu kỳ mẫu sample interval stats"),
         (HomeStart, 0, "Show Home button", "hiện nút home bật tắt home button show desktop màn hình nền"),
+        (HomeStart, 0, "Dynamic Home button", "nút home động hoạt động âm lượng volume nhạc music activity"),
         (HomeStart, 0, "Desktop corner width", "độ rộng góc hiện màn hình nền show desktop home"),
         (HomeStart, 0, "Short alerts", "cảnh báo ngắn volume codes notifications"),
         (HomeStart, 0, "Volume popup", "thời gian âm lượng popup volume"),

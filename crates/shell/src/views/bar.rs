@@ -1115,6 +1115,77 @@ fn pill(f: &mut Flow, st: &State) {
     }
 }
 
+/// Draw Home activity as an extension beside the merged Home button, leaving
+/// the Home icon and its hit target in place.
+pub(super) fn home_activity(f: &mut Flow, st: &State) {
+    if !st.home_activity_inline() {
+        return;
+    }
+    let Some((_, act)) = whole(st, Island::Pill) else { return };
+    let (glyph, title, subtitle, title_color) = match st.pill() {
+        Pill::Volume => (volume_glyph(st), if st.sound.muted { tr("Muted").to_owned() } else { percent(st.sound.volume) }, tr("Volume").to_owned(), if st.sound.muted { f.c.dim } else { f.c.text }),
+        Pill::Media => {
+            let Some(track) = &st.track else { return };
+            let title = if track.title.is_empty() { st.app_name(&track.app) } else { track.title.clone() };
+            let subtitle = if track.artist.is_empty() { st.app_name(&track.app) } else { track.artist.clone() };
+            (g::HEADPHONES, title, subtitle, f.c.text)
+        }
+        Pill::Timer => {
+            let Some(timer) = &st.timer else { return };
+            let subtitle = if timer.paused.is_some() {
+                tr("Paused")
+            } else if timer.focus {
+                tr("Focus")
+            } else {
+                tr("Timer")
+            };
+            (if timer.focus { g::FOCUS } else { g::TIMER }, countdown(timer.left().as_secs_f32().ceil() as i64), subtitle.to_owned(), f.c.text)
+        }
+        Pill::Next(i) => {
+            let Some(event) = st.events.get(i) else { return };
+            let minutes = (event.start - st.now + 59) / 60;
+            (g::CALENDAR, event.title.clone(), if minutes > 0 { format!("{} {minutes} min", tr("in")) } else { tr("now").to_owned() }, f.c.text)
+        }
+        Pill::Agents => {
+            let agents = st.busy_agents();
+            let Some(agent) = agents.first() else { return };
+            let title = if agents.len() == 1 { agent.title.clone() } else { format!("{} agents", agents.len()) };
+            (g::CODE, title, doing(agent.phase).to_owned(), if agent.phase.waits() { f.c.warn } else { f.c.text })
+        }
+        Pill::Hint => {
+            let Some(hint) = &st.hint else { return };
+            (g::BOLT, hint.what.clone(), hint.how.to_owned(), f.c.text)
+        }
+        _ => return,
+    };
+    let (c, sh, vertical) = (f.c, f.sh, f.vertical);
+    let text_width = sh.measure(&title, 13.0, 600, None).0.max(sh.measure(&subtitle, 11.5, 400, None).0).clamp(48.0, 210.0).ceil();
+    let width = if vertical { f.h } else { text_width + 44.0 };
+    f.gap(4.0);
+    f.add(width, |ui, r| {
+        let name = if st.pill() == Pill::Volume { tr("Volume").to_owned() } else { title.clone() };
+        let spot = ui.spot(r, &name, r.w.min(r.h) / 2.0, act);
+        spot.drag = Some(super::system_tray::status_drag(smooth_core::config::StatusItem::Desktop));
+        spot.tip = Some(format!("{title} · {subtitle}"));
+        spot.detail = if st.pill() == Pill::Volume { title.clone() } else { subtitle.clone() };
+        if st.pill() == Pill::Volume {
+            spot.alt = Act::Open(What::Menu(Menu::Volume));
+        }
+        let mut parts = vec![(r, Drawn::Fill(c.well, r.w.min(r.h) / 2.0))];
+        if vertical {
+            parts.push((r, Drawn::Glyph(glyph, 16.0, title_color)));
+        } else {
+            let icon = rect(r.x + 6.0, r.y, 20.0, r.h);
+            let text = rect(r.x + 31.0, r.y, r.w - 37.0, r.h);
+            parts.push((icon, Drawn::Glyph(glyph, 16.0, title_color)));
+            parts.push((rect(text.x, text.y + 4.0, text.w, 18.0), Drawn::Text(title.clone(), Ui::style(13.0, 600, title_color, Align::Left))));
+            parts.push((rect(text.x, text.y + 23.0, text.w, 16.0), Drawn::Text(subtitle.clone(), Ui::style(11.5, 400, c.dim, Align::Left))));
+        }
+        let index = ui.out.spots.len() - 1;
+        ui.out.sprites.push(Sprite { key: "home-activity".into(), r: ui.lifted(index, r), draw: Drawn::group(r, parts), magnify: false });
+    });
+}
+
 /// `482913` → `482 913`.
 pub fn spaced(d: &str) -> String {
     let n = d.chars().count();

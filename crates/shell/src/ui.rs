@@ -148,6 +148,7 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
+    Fill(Color, f32),
     Chevron(bool),
     /// The mark of Start.
     Mark,
@@ -169,6 +170,7 @@ impl PartialEq for Drawn {
             (Drawn::Badged(a, x, c, i), Drawn::Badged(b, y, d, j)) => Rc::ptr_eq(a, b) && x == y && c == d && i == j,
             (Drawn::Folder(a), Drawn::Folder(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Rc::ptr_eq(x, y)),
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
+            (Drawn::Fill(a, x), Drawn::Fill(b, y)) => a == b && x == y,
             (Drawn::Chevron(a), Drawn::Chevron(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
             (Drawn::Glyph(a, s, c), Drawn::Glyph(b, t, d)) => a == b && s == t && c == d,
@@ -495,6 +497,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         }
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Fill(col, radius) => p.fill(r, *radius, *col),
         Drawn::Chevron(up) => p.icon(if *up { g::UP } else { g::DOWN }, r, 12.0, c.text),
         Drawn::Glyph(glyph, size, color) => p.icon(*glyph, r, *size, *color),
         Drawn::Text(text, style) => p.text(text, r, *style),

@@ -2,7 +2,7 @@
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, AppsOn, Config, HomeMode, Island, Popups};
+use smooth_core::config::{Agents, AppsOn, Config, HomeMode, Island, Popups, StatusItem};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -971,12 +971,31 @@ impl State {
     pub fn home_in_row(&self) -> bool {
         match self.cfg.bar.home_tile.mode {
             HomeMode::Greeting | HomeMode::Icon => true,
-            HomeMode::Activity => !matches!(self.pill(), Pill::Idle | Pill::Toast | Pill::Volume | Pill::Shot | Pill::Code),
+            // With the merged Home button visible, activity is rendered beside
+            // its icon in the status island, not as a replacement pill.
+            HomeMode::Activity if self.home_button_shown() => false,
+            HomeMode::Activity => match self.pill() {
+                Pill::Idle | Pill::Toast | Pill::Shot | Pill::Code => false,
+                Pill::Volume => self.cfg.bar.home_tile.transient != Popups::Off,
+                _ => true,
+            },
             HomeMode::Hidden => false,
         }
     }
+    pub fn home_button_shown(&self) -> bool {
+        self.cfg.tray.show_desktop && self.cfg.tray.buttons.contains(&StatusItem::Desktop) && !self.cfg.tray.hidden_buttons.contains(&StatusItem::Desktop)
+    }
+    pub fn home_activity_inline(&self) -> bool {
+        self.home_button_shown()
+            && self.cfg.bar.home_tile.mode == HomeMode::Activity
+            && match self.pill() {
+                Pill::Idle | Pill::Toast | Pill::Shot | Pill::Code => false,
+                Pill::Volume => self.cfg.bar.home_tile.transient != Popups::Off,
+                _ => true,
+            }
+    }
     pub fn home_popup(&self) -> bool {
-        !self.home_in_row() && self.cfg.bar.home_tile.transient != Popups::Off && matches!(self.pill(), Pill::Toast | Pill::Volume | Pill::Shot | Pill::Code)
+        !self.home_in_row() && !self.home_activity_inline() && self.cfg.bar.home_tile.transient != Popups::Off && matches!(self.pill(), Pill::Toast | Pill::Volume | Pill::Shot | Pill::Code)
     }
     pub fn pill(&self) -> Pill {
         let tile = &self.cfg.bar.home_tile;
@@ -1115,6 +1134,29 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn home_activity_shows_volume_beside_the_merged_home_button() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
+        st.cfg.bar.home_tile.mode = HomeMode::Activity;
+        st.volume_until = Some(Instant::now() + Duration::from_secs(5));
+        assert_eq!(st.pill(), Pill::Volume);
+        assert!(st.home_activity_inline());
+        assert!(!st.home_in_row());
+        assert!(!st.home_popup());
+        st.cfg.bar.home_tile.transient = Popups::Off;
+        assert!(!st.home_activity_inline());
+        assert!(!st.home_in_row());
+        assert!(!st.home_popup());
+        st.cfg.bar.home_tile.transient = Popups::Tray;
+        st.cfg.tray.show_desktop = false;
+        assert!(st.home_in_row());
+        assert!(!st.home_activity_inline());
+        st.cfg.tray.show_desktop = true;
+        st.cfg.tray.hidden_buttons.push(StatusItem::Desktop);
+        assert!(!st.home_button_shown());
+        assert!(st.home_in_row());
+        assert!(!st.home_activity_inline());
+    }
     #[test]
     fn window_previews_keep_their_order_when_switching_between_them() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });

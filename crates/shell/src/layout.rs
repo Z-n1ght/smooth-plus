@@ -581,9 +581,18 @@ mod tests {
         assert_eq!(st.cfg.bar.home_tile.mode, HomeMode::Activity);
         assert_eq!(st.cfg.bar.order, saved);
         st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(10));
-        assert!(st.home_popup() && !st.home_in_row());
+        assert!(st.home_activity_inline());
+        assert!(!st.home_in_row() && !st.home_popup());
+        let active = islands(&st, &sh, &mut ctx, None);
+        assert!(active.iter().all(|(i, _)| *i != Island::Pill));
+        let active_status = active.iter().find(|(i, _)| *i == Island::Status).unwrap().1;
+        st.volume_until = None;
+        let idle = islands(&st, &sh, &mut ctx, None);
+        let idle_status = idle.iter().find(|(i, _)| *i == Island::Status).unwrap().1;
+        assert!(active_status.w > idle_status.w, "dynamic content expands beside Home");
+        st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(10));
         st.cfg.bar.home_tile.transient = smooth_core::config::Popups::Off;
-        assert!(!st.home_popup());
+        assert!(!st.home_popup() && !st.home_in_row());
     }
 
     #[test]

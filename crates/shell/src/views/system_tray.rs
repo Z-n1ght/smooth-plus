@@ -412,6 +412,7 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
                 s.drag = Some(status_drag(StatusItem::Desktop));
                 glyph(ui, r, g::HOME, 16.0, ui.c.text);
             });
+            super::bar::home_activity(f, st);
         }
     }
     if !pins {

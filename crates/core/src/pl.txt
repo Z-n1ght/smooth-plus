@@ -1228,5 +1228,7 @@ Update & about = Aktualizacje i informacje
 Quick panel = Panel szybki
 Home button = Przycisk Home
 Show Home button = Pokaż przycisk Home
+Dynamic Home button = Dynamiczny przycisk Home
+Show volume, music and activity beside the Home icon = Pokazuj głośność, muzykę i aktywność obok ikony Home
 Hide Home button = Ukryj przycisk Home
 Hover opens Home, click shows the desktop = Najechanie otwiera Home, kliknięcie pokazuje pulpit

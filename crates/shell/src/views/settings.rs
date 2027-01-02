@@ -891,6 +891,9 @@ fn home_rows(l: &mut List) {
     let tile = &cfg.bar.home_tile;
     l.section(tr("Home button"));
     l.switch(tr("Show Home button"), tr("Hover opens Home, click shows the desktop"), cfg.tray.show_desktop, Act::Set(Rc::new(|c| c.tray.show_desktop ^= true)));
+    l.toggle(tr("Dynamic Home button"), tr("Show volume, music and activity beside the Home icon"), tile.mode == HomeMode::Activity, |c| {
+        c.bar.home_tile.select(if c.bar.home_tile.mode == HomeMode::Activity { HomeMode::Hidden } else { HomeMode::Activity })
+    });
     if cfg.tray.show_desktop {
         l.adjust(tr("Desktop corner width"), "", cfg.tray.corner.into(), Control::Corner, " px");
     }

@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.122 - Smooth Plus by Zn1ght
+
+### English
+
+- Add a Dynamic Home button setting that expands volume, music and active content beside the Home icon; short alerts can still be turned off.
+
+### Vietnamese
+
+- Thêm cài đặt Nút Home động để bung âm lượng, nhạc và nội dung đang hoạt động bên cạnh biểu tượng Home; vẫn có thể tắt thông báo ngắn.
+
 ## 1.0.121 - Smooth Plus by Zn1ght
 
 ### English
