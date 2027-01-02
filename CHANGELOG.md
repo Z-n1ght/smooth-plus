@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.128 - Smooth Plus by Zn1ght
+
+### English
+
+- Fix Quick Settings slider dragging: moving within the current slider now continues adjusting its value instead of accidentally starting a reorder; dragging to another equal-sized control still reorders it.
+
+### Vietnamese
+
+- Sửa thao tác kéo thanh trượt trong Cài đặt nhanh: kéo trong cùng một thanh tiếp tục chỉnh giá trị, không bị nhầm thành đổi thứ tự; vẫn có thể kéo sang mục khác cùng kích thước để sắp xếp lại.
+
 ## 1.0.127 - Smooth Plus by Zn1ght
 
 ### English

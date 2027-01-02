@@ -151,7 +151,7 @@ impl App {
             .filter(|(slot, _)| *slot == Slot::Pop)
             .and_then(|(slot, place)| place.and_then(|p| self.screens[n].spot(slot, p)))
             .and_then(|(spot, _)| spot.drag.clone())
-            .filter(|key| same_quick_size(&source, key));
+            .filter(|key| can_reorder_quick(&source, key));
         if let Grab::QuickReorder { target: current, .. } = &mut self.grab {
             *current = target;
         }
@@ -335,15 +335,14 @@ impl App {
             Grab::QuickReorder { win, .. } if *win == h => self.track_quick_reorder(n, x, y),
             Grab::Slide(s, r, thick) => {
                 let source = quick_slider_key(s);
-                if let Some(source) = source.filter(|_| {
-                    self.screens[n].hit(&self.st, x, y).is_some_and(|(slot, place)| {
-                        slot == Slot::Pop && place.and_then(|p| self.screens[n].spot(slot, p)).and_then(|(spot, _)| spot.drag.as_deref()).is_some_and(|target| target.starts_with("quick-slider:"))
-                    })
-                }) {
-                    let (slot, place) = self.screens[n].hit(&self.st, x, y).unwrap();
-                    let target = place.and_then(|p| self.screens[n].spot(slot, p)).and_then(|(spot, _)| spot.drag.clone());
-                    if same_quick_size(&source, target.as_deref().unwrap_or("")) {
-                        self.grab = Grab::QuickReorder { win: h, source, target };
+                let target = self.screens[n]
+                    .hit(&self.st, x, y)
+                    .filter(|(slot, _)| *slot == Slot::Pop)
+                    .and_then(|(slot, place)| place.and_then(|p| self.screens[n].spot(slot, p)))
+                    .and_then(|(spot, _)| spot.drag.clone());
+                if let (Some(source), Some(target)) = (source, target) {
+                    if can_reorder_quick(&source, &target) {
+                        self.grab = Grab::QuickReorder { win: h, source, target: Some(target) };
                         self.track_quick_reorder(n, x, y);
                         return;
                     }
@@ -2283,6 +2282,10 @@ fn same_quick_size(a: &str, b: &str) -> bool {
         || (a.starts_with("quick-card:") && b.starts_with("quick-card:"))
 }
 
+fn can_reorder_quick(source: &str, target: &str) -> bool {
+    source != target && same_quick_size(source, target)
+}
+
 fn quick_tile(key: &str) -> Option<smooth_core::config::QuickTile> {
     smooth_core::config::QuickTile::ALL.iter().copied().find(|tile| key == format!("quick-tile:{tile:?}"))
 }
@@ -2410,6 +2413,14 @@ mod tests {
         assert_eq!(nudge_slider(0.5, -5), 0.45);
         assert_eq!(nudge_slider(0.98, 5), 1.0);
         assert_eq!(nudge_slider(0.02, -5), 0.0);
+    }
+
+    #[test]
+    fn quick_reordering_requires_a_different_control_of_the_same_size() {
+        assert!(!can_reorder_quick("quick-slider:Brightness", "quick-slider:Brightness"));
+        assert!(can_reorder_quick("quick-slider:Brightness", "quick-slider:Volume"));
+        assert!(can_reorder_quick("quick-tile:Quiet", "quick-tile:Focus"));
+        assert!(!can_reorder_quick("quick-slider:Brightness", "quick-card:Sound"));
     }
 
     #[test]
