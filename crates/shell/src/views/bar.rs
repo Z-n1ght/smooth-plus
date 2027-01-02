@@ -213,6 +213,9 @@ fn offered(st: &State) -> Option<u64> {
     st.stash.items.iter().find(|i| matches!(&i.kind, smooth_core::stash::StashKind::Files(f) if f[..] == [p.clone()])).map(|i| i.id)
 }
 fn whole(st: &State, i: Island) -> Option<(String, Act)> {
+    whole_for_pill(st, i, &st.pill())
+}
+fn whole_for_pill(st: &State, i: Island, pill: &Pill) -> Option<(String, Act)> {
     let w = |s: &'static str| {
         let action = match st.cfg.bar.widgets.actions.get(&i).copied().unwrap_or_default() {
             WidgetAction::Panel => Act::Toggle(What::Widget(i)),
@@ -222,7 +225,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Some((tr(s).to_string(), action))
     };
     match i {
-        Island::Pill => Some(match st.pill() {
+        Island::Pill => Some(match pill {
             Pill::Toast => {
                 let t = st.toast.as_ref()?;
                 (
@@ -1121,14 +1124,35 @@ pub(super) fn home_activity(f: &mut Flow, st: &State) {
     if !st.home_activity_inline() {
         return;
     }
-    let Some((_, act)) = whole(st, Island::Pill) else { return };
-    let (glyph, title, subtitle, title_color) = match st.pill() {
-        Pill::Volume => (volume_glyph(st), if st.sound.muted { tr("Muted").to_owned() } else { percent(st.sound.volume) }, tr("Volume").to_owned(), if st.sound.muted { f.c.dim } else { f.c.text }),
+    let pill = st.home_activity_pill();
+    let Some((_, act)) = whole_for_pill(st, Island::Pill, &pill) else { return };
+    let (c, sh, vertical) = (f.c, f.sh, f.vertical);
+    let volume = pill == Pill::Volume;
+    let media = pill == Pill::Media;
+    let toast = pill == Pill::Toast;
+    let shot = pill == Pill::Shot;
+    let volume_value = if st.sound.muted { 0.0 } else { st.sound.volume };
+    let volume_text = percent(volume_value);
+    let volume_text_width = sh.measure(&volume_text, 13.0, 600, None).0.max(sh.measure("100%", 13.0, 600, None).0).ceil() + 1.0;
+    let (glyph, title, subtitle, title_color) = match &pill {
+        Pill::Volume => (volume_glyph(st), volume_text.clone(), tr("Volume").to_owned(), c.text),
         Pill::Media => {
             let Some(track) = &st.track else { return };
             let title = if track.title.is_empty() { st.app_name(&track.app) } else { track.title.clone() };
             let subtitle = if track.artist.is_empty() { st.app_name(&track.app) } else { track.artist.clone() };
-            (g::HEADPHONES, title, subtitle, f.c.text)
+            (g::HEADPHONES, title, subtitle, c.text)
+        }
+        Pill::Toast => {
+            let Some(toast) = &st.toast else { return };
+            let title = if toast.note.title.is_empty() { toast.note.app.clone() } else { toast.note.title.clone() };
+            let body = toast.note.body.replace('\n', " · ");
+            let subtitle = if body.is_empty() { toast.note.app.clone() } else { body };
+            (g::BELL, title, subtitle, c.text)
+        }
+        Pill::Shot => (g::CAMERA, tr("Screenshot").to_owned(), tr("Drag it anywhere").to_owned(), c.text),
+        Pill::Code => {
+            let Some(code) = &st.code else { return };
+            (g::KEY, spaced(&code.digits), if code.copied { tr("Copied").to_owned() } else { tr("Copy").to_owned() }, if code.copied { c.good } else { c.text })
         }
         Pill::Timer => {
             let Some(timer) = &st.timer else { return };
@@ -1139,41 +1163,97 @@ pub(super) fn home_activity(f: &mut Flow, st: &State) {
             } else {
                 tr("Timer")
             };
-            (if timer.focus { g::FOCUS } else { g::TIMER }, countdown(timer.left().as_secs_f32().ceil() as i64), subtitle.to_owned(), f.c.text)
+            (if timer.focus { g::FOCUS } else { g::TIMER }, countdown(timer.left().as_secs_f32().ceil() as i64), subtitle.to_owned(), c.text)
         }
         Pill::Next(i) => {
-            let Some(event) = st.events.get(i) else { return };
+            let Some(event) = st.events.get(*i) else { return };
             let minutes = (event.start - st.now + 59) / 60;
-            (g::CALENDAR, event.title.clone(), if minutes > 0 { format!("{} {minutes} min", tr("in")) } else { tr("now").to_owned() }, f.c.text)
+            (g::CALENDAR, event.title.clone(), if minutes > 0 { format!("{} {minutes} min", tr("in")) } else { tr("now").to_owned() }, c.text)
         }
         Pill::Agents => {
             let agents = st.busy_agents();
             let Some(agent) = agents.first() else { return };
             let title = if agents.len() == 1 { agent.title.clone() } else { format!("{} agents", agents.len()) };
-            (g::CODE, title, doing(agent.phase).to_owned(), if agent.phase.waits() { f.c.warn } else { f.c.text })
+            (g::CODE, title, doing(agent.phase).to_owned(), if agent.phase.waits() { c.warn } else { c.text })
         }
         Pill::Hint => {
             let Some(hint) = &st.hint else { return };
-            (g::BOLT, hint.what.clone(), hint.how.to_owned(), f.c.text)
+            (g::BOLT, hint.what.clone(), hint.how.to_owned(), c.text)
         }
-        _ => return,
+        Pill::Idle => return,
     };
-    let (c, sh, vertical) = (f.c, f.sh, f.vertical);
     let text_width = sh.measure(&title, 13.0, 600, None).0.max(sh.measure(&subtitle, 11.5, 400, None).0).clamp(48.0, 210.0).ceil();
-    let width = if vertical { f.h } else { text_width + 44.0 };
+    let media_text_width = (sh.measure(&title, 13.0, 600, None).0.max(sh.measure(&subtitle, 11.5, 400, None).0).ceil() + 2.0).clamp(60.0, 210.0);
+    let toast_text_width = sh.measure(&title, 13.5, 600, None).0.max(sh.measure(&subtitle, 12.5, 400, None).0).clamp(130.0, 330.0).ceil();
+    let media_art = if media { st.cover.as_ref().map(|cover| cover.1.clone()).or_else(|| st.track.as_ref().and_then(|track| st.icon(&track.app))) } else { None };
+    let width = if vertical {
+        f.h
+    } else if volume {
+        204.0 + volume_text_width
+    } else if media {
+        media_text_width + 104.0
+    } else if toast {
+        toast_text_width + 52.0
+    } else {
+        text_width + 44.0
+    };
     f.gap(4.0);
     f.add(width, |ui, r| {
-        let name = if st.pill() == Pill::Volume { tr("Volume").to_owned() } else { title.clone() };
+        let name = if volume {
+            tr("Volume").to_owned()
+        } else if media {
+            tr("Music").to_owned()
+        } else {
+            title.clone()
+        };
         let spot = ui.spot(r, &name, r.w.min(r.h) / 2.0, act);
         spot.drag = Some(super::system_tray::status_drag(smooth_core::config::StatusItem::Desktop));
-        spot.tip = Some(format!("{title} · {subtitle}"));
-        spot.detail = if st.pill() == Pill::Volume { title.clone() } else { subtitle.clone() };
-        if st.pill() == Pill::Volume {
+        spot.tip = Some(if volume { format!("{} · {volume_text}", tr("Volume")) } else { format!("{title} · {subtitle}") });
+        spot.detail = if volume { volume_text.clone() } else { subtitle.clone() };
+        if toast {
+            spot.take = offered(st);
+        } else if shot {
+            spot.take = st.shot.map(|s| s.id);
+        }
+        if volume {
             spot.alt = Act::Open(What::Menu(Menu::Volume));
         }
-        let mut parts = vec![(r, Drawn::Fill(c.well, r.w.min(r.h) / 2.0))];
+        // Music is an extension of the Status dock island, not a second inset
+        // pill. Let the dock's glass provide its background so their edges
+        // stay aligned.
+        let mut parts = if media { Vec::new() } else { vec![(r, Drawn::Fill(c.well, r.w.min(r.h) / 2.0))] };
         if vertical {
             parts.push((r, Drawn::Glyph(glyph, 16.0, title_color)));
+        } else if volume {
+            let icon = rect(r.x + 16.0, r.y, 18.0, r.h);
+            let track = rect(r.x + 46.0, r.cy() - 3.0, 130.0, 6.0);
+            parts.push((icon, Drawn::Glyph(glyph, 16.0, c.text)));
+            parts.push((track, Drawn::Fill(c.track, 3.0)));
+            if volume_value > 0.0 {
+                parts.push((rect(track.x, track.y, (track.w * volume_value).max(6.0), track.h), Drawn::Fill(c.accent, 3.0)));
+            }
+            parts.push((rect(r.x + 188.0, r.y, volume_text_width, r.h), Drawn::Text(volume_text.clone(), Ui::style(13.0, 600, c.text, Align::Left))));
+        } else if media {
+            let art = rect(r.x + 8.0, r.cy() - 15.0, 30.0, 30.0);
+            if let Some(cover) = &media_art {
+                parts.push((art, Drawn::Artwork(cover.clone(), 9.0)));
+            } else {
+                parts.push((art, Drawn::Glyph(g::HEADPHONES, 16.0, c.dim)));
+            }
+            let text = rect(r.x + 48.0, r.y, media_text_width, r.h);
+            let title_rect = rect(text.x, text.y + 6.0, text.w, 18.0);
+            let title_style = Ui::style(13.0, 600, c.text, Align::Left);
+            let full = sh.measure(&title, 13.0, 600, None).0;
+            if full > text.w && st.cfg.look.marquee && st.look.animations {
+                ui.out.marquee = Some((title_rect, title.clone(), title_style));
+            } else {
+                parts.push((title_rect, Drawn::Text(title.clone(), title_style)));
+            }
+            if !subtitle.is_empty() {
+                parts.push((rect(text.x, text.y + 23.0, text.w, 16.0), Drawn::Text(subtitle.clone(), Ui::style(11.5, 400, c.dim, Align::Left))));
+            }
+            let wave = rect(text.right() + 14.0, r.cy() - 10.0, 26.0, 20.0);
+            ui.out.wave = Some((wave, music_color(st)));
         } else {
             let icon = rect(r.x + 6.0, r.y, 20.0, r.h);
             let text = rect(r.x + 31.0, r.y, r.w - 37.0, r.h);

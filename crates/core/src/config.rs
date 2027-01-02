@@ -105,7 +105,7 @@ choice!(ClickAction { Cycle, Recent, List });
 choice!(Indicator { Line, Dot, Highlight, Outline, Off });
 choice!(HomeMode { Greeting, Icon, Activity, Hidden });
 choice!(HomeIdle { Greeting, Date, Clock, Custom });
-choice!(Popups { Tray, Center, Off });
+choice!(Popups { Tray, Center, DynamicHome, Off });
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -1453,6 +1453,15 @@ mod tests {
         assert_eq!(cfg.bar.widgets.cpu, Gauge::Chart);
         assert_eq!(cfg.bar.widgets.average, 1);
         assert_eq!(cfg.look.surfaces.taskbar.opacity, Some(56));
+    }
+
+    #[test]
+    fn short_alerts_can_be_placed_inside_dynamic_home() {
+        let mut cfg = Config::parse("[bar.home_tile]\ntransient = \"dynamic-home\"\n");
+        assert_eq!(cfg.bar.home_tile.transient, Popups::DynamicHome);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&cfg).unwrap()), cfg);
+        cfg.bar.home_tile.transient = Popups::Center;
+        assert_eq!(Config::parse(&toml::to_string_pretty(&cfg).unwrap()).bar.home_tile.transient, Popups::Center);
     }
 
     #[test]

@@ -580,6 +580,7 @@ mod tests {
         st.cfg.bar.home_tile.toggle();
         assert_eq!(st.cfg.bar.home_tile.mode, HomeMode::Activity);
         assert_eq!(st.cfg.bar.order, saved);
+        st.cfg.bar.home_tile.transient = smooth_core::config::Popups::DynamicHome;
         st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(10));
         assert!(st.home_activity_inline());
         assert!(!st.home_in_row() && !st.home_popup());

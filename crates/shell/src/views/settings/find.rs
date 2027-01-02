@@ -117,7 +117,7 @@ fn results(query: &str) -> Vec<Hit> {
         (HomeStart, 0, "Show Home button", "hiện nút home bật tắt home button show desktop màn hình nền"),
         (HomeStart, 0, "Dynamic Home button", "nút home động hoạt động âm lượng volume nhạc music activity"),
         (HomeStart, 0, "Desktop corner width", "độ rộng góc hiện màn hình nền show desktop home"),
-        (HomeStart, 0, "Short alerts", "cảnh báo ngắn volume codes notifications"),
+        (HomeStart, 0, "Short alerts", "cảnh báo ngắn volume codes notifications dynamic home"),
         (HomeStart, 0, "Volume popup", "thời gian âm lượng popup volume"),
         (HomeStart, 0, "Show name in Home panel", "lời chào tên trong bảng Home"),
         (HomeStart, 0, "Music in Home panel", "nhạc trong bảng Home music panel"),

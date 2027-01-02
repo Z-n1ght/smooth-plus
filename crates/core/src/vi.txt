@@ -12,6 +12,7 @@ Focus is over = Đã hết phiên tập trung
 Time is up = Hết giờ
 Copy = Sao chép
 Home = Bảng chính
+Dynamic Home = Home động
 Weather = Thời tiết
 Quick settings = Cài đặt nhanh
 Only addresses that start with https:// work = Chỉ những địa chỉ bắt đầu bằng https:// mới hoạt động

@@ -985,24 +985,39 @@ impl State {
     pub fn home_button_shown(&self) -> bool {
         self.cfg.tray.show_desktop && self.cfg.tray.buttons.contains(&StatusItem::Desktop) && !self.cfg.tray.hidden_buttons.contains(&StatusItem::Desktop)
     }
+    /// Content that belongs beside Home. Alerts in the tray/center leave this
+    /// activity alone; only the Dynamic Home choice lets them replace it.
+    pub fn home_activity_pill(&self) -> Pill {
+        let transient = self.cfg.bar.home_tile.transient;
+        self.pill_impl(transient != Popups::Off, transient == Popups::DynamicHome)
+    }
     pub fn home_activity_inline(&self) -> bool {
-        self.home_button_shown()
-            && self.cfg.bar.home_tile.mode == HomeMode::Activity
-            && match self.pill() {
-                Pill::Idle | Pill::Toast | Pill::Shot | Pill::Code => false,
-                Pill::Volume => self.cfg.bar.home_tile.transient != Popups::Off,
-                _ => true,
-            }
+        self.home_button_shown() && self.cfg.bar.home_tile.mode == HomeMode::Activity && self.home_activity_pill() != Pill::Idle
+    }
+    pub fn home_alert_inline(&self) -> bool {
+        if !self.home_button_shown() || self.cfg.bar.home_tile.mode != HomeMode::Activity {
+            return false;
+        }
+        match self.pill() {
+            // Keep the existing inline volume control for every non-Off
+            // transient destination.
+            Pill::Volume => self.cfg.bar.home_tile.transient != Popups::Off,
+            Pill::Toast | Pill::Shot | Pill::Code => self.cfg.bar.home_tile.transient == Popups::DynamicHome,
+            _ => false,
+        }
     }
     pub fn home_popup(&self) -> bool {
-        !self.home_in_row() && !self.home_activity_inline() && self.cfg.bar.home_tile.transient != Popups::Off && matches!(self.pill(), Pill::Toast | Pill::Volume | Pill::Shot | Pill::Code)
+        !self.home_in_row() && self.cfg.bar.home_tile.transient != Popups::Off && matches!(self.pill(), Pill::Toast | Pill::Volume | Pill::Shot | Pill::Code) && !self.home_alert_inline()
     }
     pub fn pill(&self) -> Pill {
+        self.pill_impl(true, true)
+    }
+    fn pill_impl(&self, volume: bool, short_alerts: bool) -> Pill {
         let tile = &self.cfg.bar.home_tile;
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if self.volume_until.is_some_and(|t| t > now) {
+        if volume && self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
         } else if self.cfg.context.presentation {
             if tile.timer && !self.cfg.bar.shows(Island::Timer) && self.timer.is_some() {
@@ -1012,12 +1027,12 @@ impl State {
             }
         } else if self.hint.as_ref().is_some_and(|h| h.until > now) {
             Pill::Hint
-        } else if shot.is_some() && shot > toast {
+        } else if short_alerts && shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot
-        } else if toast.is_some() {
+        } else if short_alerts && toast.is_some() {
             Pill::Toast
-        } else if self.code.as_ref().is_some_and(|c| c.until > now) {
+        } else if short_alerts && self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
         } else if tile.timer && !self.cfg.bar.shows(Island::Timer) && self.timer.is_some() {
             Pill::Timer
@@ -1138,11 +1153,19 @@ mod tests {
     fn home_activity_shows_volume_beside_the_merged_home_button() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
         st.cfg.bar.home_tile.mode = HomeMode::Activity;
+        st.cfg.bar.home_tile.transient = Popups::DynamicHome;
         st.volume_until = Some(Instant::now() + Duration::from_secs(5));
         assert_eq!(st.pill(), Pill::Volume);
         assert!(st.home_activity_inline());
         assert!(!st.home_in_row());
         assert!(!st.home_popup());
+        for location in [Popups::Tray, Popups::Center] {
+            st.cfg.bar.home_tile.transient = location;
+            assert_eq!(st.home_activity_pill(), Pill::Volume);
+            assert!(st.home_activity_inline());
+            assert!(st.home_alert_inline());
+            assert!(!st.home_popup());
+        }
         st.cfg.bar.home_tile.transient = Popups::Off;
         assert!(!st.home_activity_inline());
         assert!(!st.home_in_row());
@@ -1156,6 +1179,80 @@ mod tests {
         assert!(!st.home_button_shown());
         assert!(st.home_in_row());
         assert!(!st.home_activity_inline());
+    }
+    #[test]
+    fn dynamic_home_short_alerts_are_inline_only_when_selected() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
+        st.cfg.bar.home_tile.mode = HomeMode::Activity;
+        st.toast = Some(Toast {
+            note: os::notify::Note { id: 1, app: "App".into(), aumid: String::new(), title: "Title".into(), body: "Body".into(), at: 0, face: None, link: None },
+            until: Instant::now() + Duration::from_secs(5),
+            to: To::Sender,
+        });
+        assert_eq!(st.pill(), Pill::Toast);
+        assert!(!st.home_activity_inline());
+        assert!(st.home_popup());
+
+        st.cfg.bar.home_tile.transient = Popups::DynamicHome;
+        assert!(st.home_activity_inline());
+        assert!(!st.home_popup());
+
+        st.toast = None;
+        st.code = Some(Code { digits: "482913".into(), from: "App".into(), copied: false, until: Instant::now() + Duration::from_secs(5) });
+        assert_eq!(st.pill(), Pill::Code);
+        assert!(st.home_activity_inline());
+        st.cfg.bar.home_tile.transient = Popups::Tray;
+        assert!(!st.home_activity_inline());
+        assert!(st.home_popup());
+
+        st.cfg.bar.home_tile.transient = Popups::DynamicHome;
+        st.code = None;
+        st.shot = Some(Shot { id: 1, until: Instant::now() + Duration::from_secs(5), away: false });
+        assert_eq!(st.pill(), Pill::Shot);
+        assert!(st.home_activity_inline());
+
+        st.cfg.tray.show_desktop = false;
+        assert!(!st.home_activity_inline());
+        assert!(st.home_popup(), "without a visible Home button, alerts fall back to the tray popup");
+    }
+    #[test]
+    fn tray_and_center_alerts_do_not_replace_dynamic_home_media() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
+        st.cfg.bar.home_tile.mode = HomeMode::Activity;
+        st.cfg.bar.home_tile.player = true;
+        st.cfg.bar.hidden_widgets.push(Island::Media);
+        st.track = Some(os::media::Track {
+            app: "player".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            cover: None,
+            playing: true,
+            position: 0.0,
+            duration: 180.0,
+            at: Instant::now(),
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            sources: 1,
+        });
+        st.toast = Some(Toast {
+            note: os::notify::Note { id: 1, app: "App".into(), aumid: String::new(), title: "Title".into(), body: "Body".into(), at: 0, face: None, link: None },
+            until: Instant::now() + Duration::from_secs(5),
+            to: To::Sender,
+        });
+
+        for location in [Popups::Tray, Popups::Center] {
+            st.cfg.bar.home_tile.transient = location;
+            assert_eq!(st.pill(), Pill::Toast);
+            assert_eq!(st.home_activity_pill(), Pill::Media);
+            assert!(st.home_activity_inline());
+            assert!(st.home_popup());
+        }
+
+        st.cfg.bar.home_tile.transient = Popups::DynamicHome;
+        assert_eq!(st.home_activity_pill(), Pill::Toast);
+        assert!(st.home_activity_inline());
+        assert!(!st.home_popup());
     }
     #[test]
     fn window_previews_keep_their_order_when_switching_between_them() {

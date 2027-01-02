@@ -143,6 +143,7 @@ pub struct Sprite {
 #[derive(Clone)]
 pub enum Drawn {
     Icon(Rc<Bitmap>, f32),
+    Artwork(Rc<Bitmap>, f32),
     Badged(Rc<Bitmap>, String, Color, bool),
     Folder(Vec<Rc<Bitmap>>),
     /// Name to take a letter from while there is no icon.
@@ -166,6 +167,7 @@ impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
+            (Drawn::Artwork(a, x), Drawn::Artwork(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Badged(a, x, c, i), Drawn::Badged(b, y, d, j)) => Rc::ptr_eq(a, b) && x == y && c == d && i == j,
             (Drawn::Folder(a), Drawn::Folder(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Rc::ptr_eq(x, y)),
@@ -473,6 +475,7 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
+        Drawn::Artwork(b, radius) => p.image(b, r, *radius, 1.0),
         Drawn::Folder(icons) => {
             p.fill(r, r.h * 0.26, c.accent.alpha(0.26));
             if icons.is_empty() {

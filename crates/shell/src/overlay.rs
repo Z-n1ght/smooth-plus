@@ -74,9 +74,21 @@ pub fn in_the_middle(w: &What) -> bool {
 fn short_alert_anchor(transient: Popups, vertical: bool, w: f32, h: f32, status: Option<Rect>) -> Rect {
     let center = if vertical { rect(w / 2.0, h / 2.0, 0.0, 0.0) } else { rect(w / 2.0, 0.0, 0.0, 0.0) };
     match transient {
-        Popups::Tray => status.unwrap_or(center),
+        Popups::Tray | Popups::DynamicHome => status.unwrap_or(center),
         Popups::Center | Popups::Off => center,
     }
+}
+
+fn short_alert_popup(st: &State, ctx: Ctx, transient: Popups, anchor: Rect, size: (f32, f32)) -> Rect {
+    let mut popup = layout::popover(st, ctx, anchor, size);
+    if transient == Popups::Tray {
+        popup.x = (ctx.w - popup.w - layout::MARGIN).max(layout::MARGIN);
+    }
+    popup
+}
+
+fn short_alert_detached(st: &State) -> bool {
+    matches!(st.pill(), Pill::Toast | Pill::Shot | Pill::Code) && !st.home_alert_inline() && st.cfg.bar.home_tile.transient != Popups::Off
 }
 
 /// How much of the bar a screen shows.
@@ -370,12 +382,13 @@ impl Overlay {
             Some((_, row)) => row.clone(),
             None => layout::islands(st, &sh, &mut self.ctx, grown),
         };
-        let toast_over_panel = panel.is_some() && st.pill() == Pill::Toast;
-        if toast_over_panel {
+        let detached_alert = short_alert_detached(st);
+        if detached_alert {
             let size = views::bar::size(st, &sh, self.ctx, Island::Pill);
             let status = places.iter().find(|(i, _)| *i == Island::Status).map(|(_, r)| *r);
-            let anchor = short_alert_anchor(st.cfg.bar.home_tile.transient, st.edge(self.m.id).vertical(), self.ctx.w, self.ctx.h, status);
-            let popup = layout::popover(st, self.ctx, anchor, size);
+            let transient = if st.cfg.bar.home_tile.transient == Popups::DynamicHome { Popups::Tray } else { st.cfg.bar.home_tile.transient };
+            let anchor = short_alert_anchor(transient, st.edge(self.m.id).vertical(), self.ctx.w, self.ctx.h, status);
+            let popup = short_alert_popup(st, self.ctx, transient, anchor, size);
             if let Some((_, r)) = places.iter_mut().find(|(i, _)| *i == Island::Pill) {
                 *r = popup;
             } else {
@@ -405,7 +418,7 @@ impl Overlay {
                 }
             }
         }
-        if self.alone && !toast_over_panel {
+        if self.alone && !detached_alert {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 if vertical {
                     p.1.y = ((self.ctx.h - p.1.h) / 2.0).round();
@@ -414,7 +427,7 @@ impl Overlay {
                 }
             }
         }
-        let backdrop_places = without_detached_alert(&places, toast_over_panel);
+        let backdrop_places = without_detached_alert(&places, detached_alert);
         self.backdrop(st, &backdrop_places, motion)?;
         let drag = shown.held.as_ref().filter(|(monitor, _)| *monitor == self.m.id).map(|(_, d)| d);
         if let Some(d) = drag {
@@ -449,9 +462,9 @@ impl Overlay {
         for (i, r) in &places {
             let separate = st.cfg.bar.geometry.shape == BarShape::Islands
                 || st.surfaces().tiles.contains_key(i)
-                || (*i == Island::Pill && (toast_over_panel || st.home_popup() || self.side == Side::Pill))
+                || (*i == Island::Pill && (detached_alert || st.home_popup() || self.side == Side::Pill))
                 || drag.is_some_and(|d| d.item() == *i);
-            let what = if toast_over_panel && *i == Island::Pill {
+            let what = if detached_alert && *i == Island::Pill {
                 What::Island(Island::Pill)
             } else {
                 panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i))
@@ -614,7 +627,7 @@ impl Overlay {
                 self.settings.place(s.rect, self.scale, controls)?;
             }
         }
-        if toast_over_panel {
+        if detached_alert {
             if let Some((_, s)) = self.bar.iter().find(|(i, _)| *i == Island::Pill) {
                 if !self.toast_lifted {
                     if let Some(k) = self.carriers.iter().position(|(i, _)| *i == Island::Pill) {
@@ -1227,8 +1240,8 @@ fn extends_to_edge(st: &State, w: &What) -> bool {
     matches!(w, What::Island(i) if *i != Island::Pill || st.home_in_row())
 }
 
-fn without_detached_alert(places: &[(Island, Rect)], toast_over_panel: bool) -> Vec<(Island, Rect)> {
-    places.iter().copied().filter(|(island, _)| !toast_over_panel || *island != Island::Pill).collect()
+fn without_detached_alert(places: &[(Island, Rect)], detached_alert: bool) -> Vec<(Island, Rect)> {
+    places.iter().copied().filter(|(island, _)| !detached_alert || *island != Island::Pill).collect()
 }
 
 impl Drop for Overlay {
@@ -1280,9 +1293,63 @@ mod tests {
     fn short_alert_anchor_obeys_tray_and_center_preferences() {
         let status = rect(1480.0, 980.0, 220.0, 56.0);
         assert_eq!(short_alert_anchor(Popups::Tray, false, 1920.0, 1080.0, Some(status)), status);
+        assert_eq!(short_alert_anchor(Popups::DynamicHome, false, 1920.0, 1080.0, Some(status)), status);
+        assert_eq!(short_alert_anchor(Popups::DynamicHome, false, 1920.0, 1080.0, None), rect(960.0, 0.0, 0.0, 0.0));
         assert_eq!(short_alert_anchor(Popups::Tray, false, 1920.0, 1080.0, None), rect(960.0, 0.0, 0.0, 0.0));
         assert_eq!(short_alert_anchor(Popups::Center, false, 1920.0, 1080.0, Some(status)), rect(960.0, 0.0, 0.0, 0.0));
         assert_eq!(short_alert_anchor(Popups::Center, true, 1920.0, 1080.0, Some(status)), rect(960.0, 540.0, 0.0, 0.0));
+    }
+    #[test]
+    fn tray_short_alerts_align_to_the_right_screen_margin() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None };
+        let st = State::new(Default::default(), look);
+        let ctx = Ctx { wrapped: 0, extra: 0, apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let status = rect(1480.0, 980.0, 220.0, 56.0);
+        let tray = short_alert_popup(&st, ctx, Popups::Tray, status, (320.0, 120.0));
+        let home = short_alert_popup(&st, ctx, Popups::DynamicHome, status, (320.0, 120.0));
+        assert!((tray.right() - (ctx.w - layout::MARGIN)).abs() < 0.01);
+        assert_ne!(tray.x, home.x, "Dynamic Home remains anchored beside the Home island");
+    }
+    #[test]
+    fn tray_and_center_short_alerts_detach_even_without_an_open_panel() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.cfg.bar.home_tile.mode = smooth_core::config::HomeMode::Activity;
+        let toast = || Toast {
+            note: smooth_platform::notify::Note { id: 1, app: "App".into(), aumid: String::new(), title: "Title".into(), body: "Body".into(), at: 0, face: None, link: None },
+            until: Instant::now() + Duration::from_secs(5),
+            to: To::Sender,
+        };
+
+        for location in [Popups::Tray, Popups::Center] {
+            st.cfg.bar.home_tile.transient = location;
+            st.toast = Some(toast());
+            assert!(short_alert_detached(&st), "alerts should use their selected popup location without requiring an open panel");
+            st.toast = None;
+            st.shot = Some(Shot { id: 1, until: Instant::now() + Duration::from_secs(5), away: false });
+            assert!(short_alert_detached(&st), "screenshot alerts should leave the dock too");
+            st.shot = None;
+            st.code = Some(Code { digits: "482913".into(), from: "App".into(), copied: false, until: Instant::now() + Duration::from_secs(5) });
+            assert!(short_alert_detached(&st), "verification-code alerts should leave the dock too");
+            st.code = None;
+        }
+
+        st.cfg.bar.home_tile.transient = Popups::DynamicHome;
+        st.toast = Some(toast());
+        assert!(!short_alert_detached(&st), "a visible Dynamic Home keeps the alert inline");
+        st.toast = None;
+        st.shot = Some(Shot { id: 1, until: Instant::now() + Duration::from_secs(5), away: false });
+        assert!(!short_alert_detached(&st));
+        st.shot = None;
+        st.code = Some(Code { digits: "482913".into(), from: "App".into(), copied: false, until: Instant::now() + Duration::from_secs(5) });
+        assert!(!short_alert_detached(&st));
+        st.code = None;
+        st.toast = Some(toast());
+        st.cfg.tray.show_desktop = false;
+        assert!(short_alert_detached(&st), "Dynamic Home falls back to a detached tray alert when Home is unavailable");
+
+        st.cfg.bar.home_tile.transient = Popups::Off;
+        assert!(!short_alert_detached(&st));
     }
     #[test]
     fn detached_toast_does_not_stretch_the_taskbar_rail() {

@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.123 - Smooth Plus by Zn1ght
+
+### English
+
+- Add a Dynamic Home option for short alerts, place System tray alerts at the screen's right edge, blend the album-art and waveform music display into the dock beside Home, and keep volume in its familiar slider style.
+
+### Vietnamese
+
+- Thêm lựa chọn đưa cảnh báo ngắn vào Home động, đặt thông báo Khay hệ thống sát mép phải màn hình, hoà nền ảnh bìa và waveform vào dock bên cạnh Home, đồng thời giữ thanh âm lượng theo kiểu quen thuộc.
+
 ## 1.0.122 - Smooth Plus by Zn1ght
 
 ### English

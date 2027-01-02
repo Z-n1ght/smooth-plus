@@ -904,6 +904,7 @@ fn home_rows(l: &mut List) {
         &[
             (tr("System tray"), tile.transient == Popups::Tray, Rc::new(|c| c.bar.home_tile.transient = Popups::Tray)),
             (tr("Center"), tile.transient == Popups::Center, Rc::new(|c| c.bar.home_tile.transient = Popups::Center)),
+            (tr("Dynamic Home"), tile.transient == Popups::DynamicHome, Rc::new(|c| c.bar.home_tile.transient = Popups::DynamicHome)),
             (tr("Off"), tile.transient == Popups::Off, Rc::new(|c| c.bar.home_tile.transient = Popups::Off)),
         ],
     );

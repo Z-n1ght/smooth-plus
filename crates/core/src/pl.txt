@@ -11,6 +11,7 @@ Focus is over = Koniec skupienia
 Time is up = Czas minął
 Copy = Kopiuj
 Home = Panel główny
+Dynamic Home = Home dynamiczny
 Weather = Pogoda
 Quick settings = Szybkie ustawienia
 Only addresses that start with https:// work = Działają tylko adresy zaczynające się od https://
