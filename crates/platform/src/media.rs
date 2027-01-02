@@ -7,6 +7,7 @@ use std::time::Instant;
 use windows::core::*;
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::*;
+use windows::Media::MediaPlaybackAutoRepeatMode;
 use windows::Storage::Streams::*;
 
 type Session = GlobalSystemMediaTransportControlsSession;
@@ -25,6 +26,41 @@ pub enum Status {
     NoTrack,
     /// Track metadata is available.
     Available,
+}
+
+/// Repeat state reported and controlled by the active media session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RepeatMode {
+    Off,
+    All,
+    One,
+}
+
+impl RepeatMode {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::One,
+            Self::One => Self::All,
+            Self::All => Self::Off,
+        }
+    }
+
+    fn windows(self) -> MediaPlaybackAutoRepeatMode {
+        match self {
+            Self::Off => MediaPlaybackAutoRepeatMode::None,
+            Self::All => MediaPlaybackAutoRepeatMode::List,
+            Self::One => MediaPlaybackAutoRepeatMode::Track,
+        }
+    }
+
+    fn from_windows(mode: MediaPlaybackAutoRepeatMode) -> Option<Self> {
+        match mode {
+            MediaPlaybackAutoRepeatMode::None => Some(Self::Off),
+            MediaPlaybackAutoRepeatMode::List => Some(Self::All),
+            MediaPlaybackAutoRepeatMode::Track => Some(Self::One),
+            _ => None,
+        }
+    }
 }
 
 fn status(sessions: usize, has_track: bool, query_failed: bool) -> Status {
@@ -53,6 +89,10 @@ pub struct Track {
     pub can_next: bool,
     pub can_prev: bool,
     pub can_seek: bool,
+    /// `None` means Windows has not reported a repeat state for this player yet.
+    pub repeat: Option<RepeatMode>,
+    /// Unknown sessions can be tried once; a rejected request marks repeat unavailable.
+    pub repeat_supported: bool,
     /// How many apps offer something to play.
     pub sources: usize,
 }
@@ -73,8 +113,8 @@ impl PartialEq for Track {
             (a, b) => a.is_none() && b.is_none(),
         };
         same_cover
-            && (&self.app, &self.title, &self.artist, self.playing, self.duration, self.can_next, self.can_prev, self.can_seek, self.sources)
-                == (&o.app, &o.title, &o.artist, o.playing, o.duration, o.can_next, o.can_prev, o.can_seek, o.sources)
+            && (&self.app, &self.title, &self.artist, self.playing, self.duration, self.can_next, self.can_prev, self.can_seek, self.repeat, self.repeat_supported, self.sources)
+                == (&o.app, &o.title, &o.artist, o.playing, o.duration, o.can_next, o.can_prev, o.can_seek, o.repeat, o.repeat_supported, o.sources)
             && (self.now() - o.now()).abs() < 1.5
     }
 }
@@ -91,6 +131,7 @@ pub enum Cmd {
     Next,
     Prev,
     Seek(f64),
+    Repeat(RepeatMode),
     /// Follow the next app that has something to play.
     Other,
     Players,
@@ -224,7 +265,7 @@ impl Drop for Watch {
     }
 }
 
-fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usize) -> Result<Track> {
+fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usize, repeat_override: Option<RepeatMode>, repeat_failed: bool) -> Result<Track> {
     let i = s.GetPlaybackInfo()?;
     let c = i.Controls()?;
     let t = s.GetTimelineProperties()?;
@@ -234,6 +275,7 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
     let stamp = t.LastUpdatedTime()?.UniversalTime as f64 / TICKS - 11_644_473_600.0;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
     let age = if playing && stamp > 1e9 { (now - stamp).clamp(0.0, 6.0 * 3600.0) } else { 0.0 };
+    let repeat = i.AutoRepeatMode().ok().and_then(|mode| mode.Value().ok()).and_then(RepeatMode::from_windows).or(repeat_override);
     Ok(Track {
         app: s.SourceAppUserModelId()?.to_string(),
         title: song.0.clone(),
@@ -246,6 +288,8 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
         can_next: c.IsNextEnabled()?,
         can_prev: c.IsPreviousEnabled()?,
         can_seek: c.IsPlaybackPositionEnabled()? && end > 0.0,
+        repeat,
+        repeat_supported: !repeat_failed || repeat.is_some(),
         sources,
     })
 }
@@ -266,7 +310,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, post_st
                         post_status(reported);
                     }
                     match rx.recv_timeout(wait) {
-                        Ok(Cmd::Toggle | Cmd::Next | Cmd::Prev | Cmd::Seek(_) | Cmd::Other | Cmd::Preview(_, _)) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                        Ok(Cmd::Toggle | Cmd::Next | Cmd::Prev | Cmd::Seek(_) | Cmd::Repeat(_) | Cmd::Other | Cmd::Preview(_, _)) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                         Ok(Cmd::Sessions | Cmd::Changed | Cmd::Song | Cmd::Players) => {}
                         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                     }
@@ -294,6 +338,8 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, post_st
         let mut players = Vec::new();
         let mut sequence = 0;
         let mut all: Vec<Session> = vec![];
+        let mut repeat_override = None;
+        let mut repeat_failed = false;
         loop {
             let mut query_failed = false;
             if cmd == Cmd::Sessions {
@@ -348,6 +394,8 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, post_st
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());
+                    repeat_override = None;
+                    repeat_failed = false;
                     cmd = Cmd::Song;
                 }
             }
@@ -358,6 +406,21 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, post_st
                     Cmd::Next => s.TrySkipNextAsync().map(|_| ()),
                     Cmd::Prev => s.TrySkipPreviousAsync().map(|_| ()),
                     Cmd::Seek(t) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
+                    Cmd::Repeat(mode) => match s.TryChangeAutoRepeatModeAsync(mode.windows()).and_then(|op| op.join()) {
+                        Ok(true) => {
+                            repeat_override = Some(mode);
+                            repeat_failed = false;
+                            Ok(())
+                        }
+                        Ok(false) => {
+                            repeat_failed = true;
+                            Ok(())
+                        }
+                        Err(error) => {
+                            repeat_failed = true;
+                            Err(error)
+                        }
+                    },
                     _ => Ok(()),
                 };
                 if cmd == Cmd::Song {
@@ -375,7 +438,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, post_st
             } else {
                 song = Default::default();
             }
-            let now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
+            let now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len(), repeat_override, repeat_failed).ok()).filter(|t| !t.title.is_empty());
             if now != last {
                 last = now.clone();
                 post(now);
@@ -413,5 +476,15 @@ mod tests {
         assert_eq!(status(1, false, false), Status::NoTrack);
         assert_eq!(status(1, true, false), Status::Available);
         assert_eq!(status(1, true, true), Status::Unavailable);
+    }
+
+    #[test]
+    fn repeat_modes_cycle_and_match_windows_values() {
+        assert_eq!(RepeatMode::Off.next(), RepeatMode::One);
+        assert_eq!(RepeatMode::One.next(), RepeatMode::All);
+        assert_eq!(RepeatMode::All.next(), RepeatMode::Off);
+        assert_eq!(RepeatMode::from_windows(RepeatMode::Off.windows()), Some(RepeatMode::Off));
+        assert_eq!(RepeatMode::from_windows(RepeatMode::All.windows()), Some(RepeatMode::All));
+        assert_eq!(RepeatMode::from_windows(RepeatMode::One.windows()), Some(RepeatMode::One));
     }
 }

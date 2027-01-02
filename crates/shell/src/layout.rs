@@ -909,6 +909,8 @@ mod tests {
             can_next: false,
             can_prev: false,
             can_seek: false,
+            repeat: None,
+            repeat_supported: false,
             sources: 1,
         });
         let standalone = islands(&st, &fonts, &mut ctx, None);

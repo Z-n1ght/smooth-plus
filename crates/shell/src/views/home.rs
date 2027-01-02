@@ -197,9 +197,40 @@ pub(super) fn media(ui: &mut Ui, r: Rect) {
         }
     }
     use smooth_platform::media::Cmd;
+    repeat_button(ui, keys.cut_left(28.0).center(28.0, 32.0), t.repeat, t.repeat_supported);
+    keys.cut_left(10.0);
     transport_keys(ui, keys.cut_left(128.0), t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
     keys.cut_left(18.0);
     loudness(ui, keys, &t.app);
+}
+
+fn repeat_button(ui: &mut Ui, r: Rect, mode: Option<smooth_platform::media::RepeatMode>, supported: bool) {
+    use smooth_platform::media::RepeatMode;
+    let mode = mode.unwrap_or(RepeatMode::Off);
+    let (glyph, label) = if !supported {
+        (g::REPEAT_ALL, tr("Repeat unavailable"))
+    } else {
+        match mode {
+            RepeatMode::Off => (g::REPEAT_ALL, tr("Repeat off")),
+            RepeatMode::All => (g::REPEAT_ALL, tr("Repeat all")),
+            RepeatMode::One => (g::REPEAT_ONE, tr("Repeat one")),
+        }
+    };
+    let active = supported && mode != RepeatMode::Off;
+    ui.p.icon(glyph, r, 15.0, if active { ui.c.accent } else { ui.c.dim });
+    if active {
+        let (text, width) = match mode {
+            RepeatMode::One => ("1", 10.0),
+            RepeatMode::All => ("ALL", 19.0),
+            RepeatMode::Off => unreachable!(),
+        };
+        let badge = rect(r.right() - width, r.bottom() - 10.0, width, 10.0);
+        ui.p.fill(badge, 4.0, ui.c.card);
+        ui.center(text, badge, 7.0, 700, ui.c.accent);
+    }
+    let action = if supported { Act::Media(smooth_platform::media::Cmd::Repeat(mode.next())) } else { Act::None };
+    let spot = ui.spot(r, label, r.h / 2.0, action);
+    spot.role = if supported { Role::Toggle(active) } else { Role::Button };
 }
 
 /// The volume of the program that plays, not of the computer.

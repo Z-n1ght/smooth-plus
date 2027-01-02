@@ -1250,6 +1250,8 @@ mod tests {
             can_next: true,
             can_prev: true,
             can_seek: true,
+            repeat: None,
+            repeat_supported: false,
             sources: 1,
         });
         st.toast = Some(Toast {

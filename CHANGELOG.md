@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.130 - Smooth Plus by Zn1ght
+
+### English
+
+- Add a music-widget repeat button that cycles off → repeat one → repeat all → off, with a visible `1` or `ALL` state.
+
+### Vietnamese
+
+- Thêm nút lặp tắt / lặp tất cả / lặp một bài trong widget nhạc khi trình phát hiện tại hỗ trợ.
+
 ## 1.0.129 - Smooth Plus by Zn1ght
 
 ### English
