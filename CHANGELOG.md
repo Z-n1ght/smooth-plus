@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.124 - Smooth Plus by Zn1ght
+
+### English
+
+- Toggle available music with Ctrl+Space when Smooth Plus is not using keyboard focus. Scrolling over the docked music widget adjusts system volume through the existing volume pill, and the live waveform follows track progress.
+
+### Vietnamese
+
+- Dùng Ctrl+Space để bật/tắt nhạc khi Smooth Plus không giữ focus bàn phím. Cuộn trên widget nhạc ở dock để chỉnh âm lượng bằng pill âm lượng có sẵn; waveform trực tiếp bám theo tiến trình bài hát.
+
 ## 1.0.123 - Smooth Plus by Zn1ght
 
 ### English
