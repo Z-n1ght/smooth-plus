@@ -1,36 +1,35 @@
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
+<p align="center"><img src="docs/images/banner.webp" width="100%" alt="Smooth Plus floating glass dock"></p>
 <h1 align="center">Smooth Plus by Zn1ght</h1>
-<p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
+<p align="center">A native Windows 11 shell with a floating glass dock, adaptive Home activity and live music controls.</p>
 
-![Smooth Plus 1.0.24 in Vietnamese: dark theme, lunar calendar, Quick settings, Start and the divided dock](docs/images/dark-1.0.24.webp)
+![Smooth Plus in Vietnamese: dark theme, music player, lunar calendar, Quick settings, Start and the divided dock](docs/images/dark.jpg)
 
-*Views rendered by Smooth Plus 1.0.24 with fictional data. No personal desktop, messages or account information is shown.*
+*Sample views rendered by Smooth Plus with fictional data. No personal desktop, messages or account information is shown.*
 
-*Ảnh dựng từ Smooth Plus 1.0.24 bằng dữ liệu mẫu, không dùng màn hình, tin nhắn hay thông tin tài khoản cá nhân.*
+*Ảnh dựng từ Smooth Plus bằng dữ liệu mẫu, không dùng màn hình, tin nhắn hay thông tin tài khoản cá nhân.*
 
 Smooth Plus takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **Current release: 1.0.30** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
+> **Current release: 1.0.123** ([download](https://github.com/Z-n1ght/smooth-plus/releases/latest)) for Windows 11 x64.
 > It runs natively and is careful with your taskbar. `smooth.exe --try` starts it beside the normal taskbar and changes nothing.
 
 ## Smooth Plus by Zn1ght (English first)
 
 Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](https://github.com/fursonek/smooth). It keeps the original project’s native Windows shell approach and extends it with additional Taskbar layout, Home, appearance, widget, tray, browser-profile, folder, preset, context-rule and MSI installation controls.
 
-### What's new in 1.0.30
+### What's new in 1.0.123
 
-- The notification bell is back to its small dot indicator instead of a numeric count badge.
-- The bell and Win+N open notifications only; the clock opens the calendar only. Clear everything is above notifications, newest notifications are listed first, and queued Windows snapshots cannot restore dismissed notifications.
-- Never now keeps the bar visible over full-screen apps; full-screen playing videos may still step aside. The other auto-hide modes keep their existing behavior.
-- Start grows to 80% of the monitor height when there are many apps, showing more rows without covering the dock. Short lists stay compact, and typing keeps the existing search layout.
-- Status buttons and pinned tray icons now lift smoothly on their own animation layers, like the app icons. Their hit areas stay fixed, and reduced motion disables the lift.
-- Minimized windows keep their saved preview when Chrome or another app gives Windows only an icon. That icon no longer covers the cached picture.
-- Newly discovered and restored windows are captured immediately, so previews are ready sooner.
-- Preview snapshots are kept across Smooth Plus restarts. If a window was already minimized before any picture was saved, open it once to let Smooth Plus capture it.
+- Home activity now shares the dock with the Home button. The music widget sits beside it with album art and a live waveform; click the cover to play or pause, or click the rest of the widget to open song details.
+- <kbd>Ctrl</kbd>+<kbd>Space</kbd> toggles available music without taking ordinary Space away from apps or text fields.
+- Scroll over the music widget to adjust system volume through the existing volume control and feedback pill.
+- Choose Dynamic Home for short alerts, and keep system-tray alerts aligned to the screen's right edge.
 - The dock clock shows seconds by default, including after upgrading an older settings file. You can turn them off under *Settings → System tray → Show seconds*.
 
+![Docked music widget beside Home, with sample album art and waveform](docs/images/media-dock.png)
+
 **Features in this fork:**
+- **Music:** album art and a live waveform dock beside Home; click the cover to play or pause, click the widget body for details, use <kbd>Ctrl</kbd>+<kbd>Space</kbd> to toggle playback, and scroll over the widget to change volume.
 - **Dock:** the status box and hidden-icons button are merged into one dock, with Home and Task Manager buttons; every icon can be dragged between the dock and the hidden-icons panel. New defaults: divided dark dock, hidden Home tile, hidden optional widgets and auto-hide.
 - **Auto-hide:** the dock rises when the pointer touches the bottom edge over a maximised window or a movie, gives the edge to full-screen games, and retracts as soon as the pointer moves into another window near the edge — so it no longer sits over text boxes such as Zalo’s message box.
 - **Search on the dock:** a search box right of Start; type directly into it, toggle it on or off in *Settings → Taskbar*. Typing with the Windows Vietnamese Telex IME works inline with live app suggestions; results are centred over the dock.
@@ -40,7 +39,7 @@ Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](ht
 - **Drag and drop:** drag files or images from a folder onto an app button on the dock and wait a moment — its window comes forward so you can drop them into the app; dropping directly on the button also opens the files with that app and keeps them in the stash.
 - **Status box:** pointing at a button nudges only that button up, and pressing it no longer sinks the whole cluster.
 - **Tools:** a screenshot button right of the notification bell (presses Caps Lock Ctrl Alt S; falls back to Windows Snipping Tool when Zalo is not running), the dock clock shows seconds by default (toggle under *Settings → System tray → Show seconds*), hold-and-drag the volume button on the dock to change volume, and an in-app updater in Quick settings (GitHub Releases of this repository or your own HTTPS manifest with SHA-256).
-- **Shortcuts fixed:** Ctrl+Esc opens Start, Win+Ctrl+V opens the sound page, and releasing Win after another modifier does not open Start by mistake.
+- **Shortcuts fixed:** Ctrl+Esc opens Start, Ctrl+Space toggles available music, Win+Ctrl+V opens the sound page, and releasing Win after another modifier does not open Start by mistake.
 
 **Author and maintainer:** Zn1ght
 **Repository:** [github.com/Z-n1ght/smooth-plus](https://github.com/Z-n1ght/smooth-plus)
@@ -51,19 +50,18 @@ Smooth Plus by **Zn1ght** is a community modification of [Smooth by fursonek](ht
 
 Smooth Plus by **Zn1ght** là bản mod cộng đồng dựa trên [Smooth của fursonek](https://github.com/fursonek/smooth). Dự án giữ hướng tiếp cận native Windows của bản gốc và mở rộng các tùy chọn Taskbar, Home, giao diện, widget, system tray, profile trình duyệt, folder icon, preset, context rule và cài đặt MSI.
 
-#### Điểm mới trong 1.0.30
+#### Điểm mới trong 1.0.123
 
-- Chuông thông báo trở lại chấm nhỏ báo có thông báo, không hiển thị số.
-- Chuông và Win+N chỉ mở bảng thông báo; đồng hồ chỉ mở lịch. Nút xóa toàn bộ nằm trên danh sách, thông báo mới nhất ở đầu; danh sách Windows đang chờ cập nhật không còn làm hiện lại thông báo vừa xóa hoặc bỏ qua.
-- Never giữ thanh hiển thị khi app mở toàn màn hình; video đang phát toàn màn hình vẫn có thể nhường thanh. Các chế độ tự ẩn khác giữ nguyên hành vi.
-- Menu Start cao tối đa 80% màn hình khi có nhiều app, hiện thêm nhiều hàng mà không che dock. Danh sách ngắn vẫn gọn; khi gõ, bố cục tìm kiếm không đổi.
-- Các nút trạng thái và icon ghim trên tray nhích lên mượt bằng lớp animation riêng, giống icon ứng dụng. Vùng bấm không đổi; hiệu ứng nhích lên tắt khi Windows tắt animation.
-- Cửa sổ thu nhỏ giữ ảnh xem trước đã lưu khi Chrome hoặc app khác chỉ trả về icon cho Windows. Icon không còn che mất ảnh cửa sổ.
-- Chụp ảnh ngay khi phát hiện cửa sổ mới hoặc vừa khôi phục để có ảnh xem trước sớm hơn.
-- Ảnh xem trước được giữ lại khi khởi động lại Smooth Plus. Nếu cửa sổ đã thu nhỏ mà chưa có ảnh lưu, mở cửa sổ đó lên một lần để Smooth Plus chụp lại.
-- Đồng hồ trên dock mặc định hiện giây, kể cả khi nâng cấp từ file cấu hình cũ. Có thể tắt trong *Cài đặt → System tray → Hiện giây*.
+- Hoạt động Home được gộp cạnh nút Home trên dock. Widget nhạc hiển thị ảnh bìa và waveform trực tiếp; bấm ảnh bìa để phát/tạm dừng, bấm phần còn lại để mở chi tiết bài hát.
+- <kbd>Ctrl</kbd>+<kbd>Space</kbd> bật/tắt nhạc khi có bài; phím Space thường vẫn dùng bình thường trong ứng dụng và ô nhập liệu.
+- Cuộn trên widget nhạc để chỉnh âm lượng hệ thống bằng điều khiển âm lượng và pill phản hồi có sẵn.
+- Chọn Home động để hiện cảnh báo ngắn cạnh Home; thông báo Khay hệ thống được căn sát mép phải màn hình.
+- Đồng hồ dock mặc định hiện giây, kể cả khi nâng cấp từ file cấu hình cũ. Có thể tắt trong *Cài đặt → System tray → Hiện giây*.
+
+![Widget nhạc gắn cạnh Home, có ảnh bìa và waveform mẫu](docs/images/media-dock.png)
 
 **Các tính năng của bản mod:**
+- **Âm nhạc:** ảnh bìa và waveform trực tiếp nằm cạnh Home; bấm ảnh bìa để phát/tạm dừng, bấm phần widget còn lại để xem chi tiết, dùng <kbd>Ctrl</kbd>+<kbd>Space</kbd> để bật/tắt nhạc và cuộn trên widget để chỉnh âm lượng.
 - **Dock:** gộp hộp trạng thái và nút icon ẩn thành một dock, thêm nút Home và Task Manager; mọi icon kéo thả được giữa dock và bảng icon ẩn. Mặc định mới: dock chia ô nền tối, ẩn ô Home, ẩn bớt widget và tự ẩn.
 - **Tự ẩn thông minh:** dock trồi lên khi con trỏ chạm mép dưới lúc xem phim hoặc cửa sổ maximize, nhường mép cho game full-screen, và tự thu lại ngay khi con trỏ rời dock vào cửa sổ khác ở gần mép dưới — không còn nằm che ô soạn tin nhắn Zalo hay các ô nhập liệu.
 - **Tìm kiếm trên dock:** ô tìm kiếm ngay bên phải Start, gõ trực tiếp vào đó và bật/tắt trong *Cài đặt → Taskbar*. Gõ tiếng Việt bằng bộ gõ Telex (IME) hiện chữ đang ghép và gợi ý app ngay; kết quả căn giữa trên dock.
@@ -126,7 +124,7 @@ closer look and draw on it. If you do nothing, it goes away by itself, and is in
 button right of the notification bell presses <kbd>Caps Lock</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> (Zalo's capture
 shortcut); when Zalo is not running it opens the Windows Snipping Tool instead.
 
-![Smooth Plus 1.0.24: Vietnamese lunar dates, sample clipboard history and a close-up of the divided dock with search and clock seconds](docs/images/calendar-dock-1.0.24.webp)
+![Smooth Plus clipboard panel and screenshot preview with fictional sample data](docs/images/clipboard.jpg)
 
 **Search on the dock.** The search box right of Start is typed into directly and can be switched on or off under
 *Settings → Taskbar → Search box on the taskbar*. Suggestions appear as you type, including while the Windows Vietnamese
@@ -155,7 +153,7 @@ own menu. Scroll over the status area to change the volume or middle-click the s
 in Quick settings checks this repository's GitHub Releases (or your own HTTPS manifest with SHA-256), shows what is new and
 installs a new version with a rollback guard; the three-dot button collapses Quick settings back to the bar.
 
-![Smooth Plus 1.0.24 in Vietnamese: light theme, lunar calendar, Quick settings, Start and the divided dock](docs/images/light-1.0.24.webp)
+![Smooth Plus in Vietnamese: light theme, music player, weather, Quick settings, Start and the divided dock](docs/images/light.jpg)
 
 Colours follow the wallpaper. There are dark and light themes, English, Polish and Vietnamese, keyboard control everywhere, names
 and values for screen readers, and no movement when Windows is told to show no animations.
@@ -164,6 +162,7 @@ and values for screen readers, and no movement when Windows is told to show no a
 |---|---|
 | <kbd>Win</kbd> | Start and search |
 | <kbd>Ctrl</kbd>+<kbd>Esc</kbd> | Start |
+| <kbd>Ctrl</kbd>+<kbd>Space</kbd> | toggle available music when no text input is focused |
 | <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>V</kbd> | sound page in Quick settings |
 | <kbd>Caps Lock</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> | the screenshot button's shortcut (Zalo capture, or Windows Snipping Tool when Zalo is not running) |
 | <kbd>Win</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | that app on the bar; with <kbd>Shift</kbd> a new window |

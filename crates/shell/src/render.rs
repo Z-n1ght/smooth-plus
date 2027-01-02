@@ -46,6 +46,26 @@ pub fn run(args: &[String]) -> Result<()> {
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if has("media-dock") {
+            st.cfg.bar.order = vec![Island::Pill, Island::Apps, Island::Media, Island::Status];
+            st.cfg.bar.hidden_widgets.retain(|island| *island != Island::Media);
+            st.cfg.bar.search_box = true;
+            st.cfg.bar.media_after_search = false;
+            st.cfg.bar.geometry.width = 100;
+            st.cfg.bar.home_tile.select(smooth_core::config::HomeMode::Activity);
+            st.cfg.bar.home_tile.transient = smooth_core::config::Popups::DynamicHome;
+            st.cfg.tray.show_desktop = true;
+            st.cfg.tray.hidden_buttons.retain(|button| *button != smooth_core::config::StatusItem::Desktop);
+            if !st.cfg.tray.buttons.contains(&smooth_core::config::StatusItem::Desktop) {
+                st.cfg.tray.buttons.push(smooth_core::config::StatusItem::Desktop);
+            }
+            st.code = None;
+            st.toast = None;
+            st.shot = None;
+            st.timer = None;
+            st.events.clear();
+            st.hint = None;
+        }
         st.cfg.general.language = language;
         if let Some(preset) = val("preset") {
             use smooth_core::preset::{BuiltIn, Parts};
